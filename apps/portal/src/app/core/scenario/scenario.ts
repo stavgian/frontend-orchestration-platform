@@ -1,3 +1,5 @@
+import { MfeDefinition } from '../manifest/manifest';
+
 /**
  * The business scenario the shell is demonstrating. The shell treats every value as opaque data:
  * it never branches on a context type, a status or an app id.
@@ -51,4 +53,19 @@ export interface ScenarioEvent {
   publisher: string;
   consumers: string[];
   description: string;
+}
+
+/** The scenario's apps for a context type, in scenario order, each with its manifest entry. Apps missing from the manifest are left out. */
+export function appsForContextType(
+  apps: ScenarioApp[],
+  mfes: MfeDefinition[],
+  contextType: string | undefined
+): { app: ScenarioApp; mfe: MfeDefinition }[] {
+  if (!contextType) return [];
+  return apps
+    .filter((app) => app.contextTypes.includes(contextType))
+    .flatMap((app) => {
+      const mfe = mfes.find((m) => m.id === app.id);
+      return mfe ? [{ app, mfe }] : [];
+    });
 }

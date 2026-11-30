@@ -74,7 +74,6 @@ export class MessageFeedService implements OnDestroy {
   );
   /** Last ping round trip per app id, in ms, or 'timeout'. */
   readonly pings = signal<ReadonlyMap<string, number | 'timeout'>>(new Map());
-  readonly connectedCount = computed(() => this.connectedIds().size);
 
   constructor() {
     // The portal watches all traffic, including messages addressed to one app.

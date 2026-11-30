@@ -20,11 +20,11 @@ import { IconComponent } from '../icon/icon.component';
 export class MessageChannelComponent implements OnDestroy {
   private readonly feed = inject(MessageFeedService);
   readonly log = inject(LogPanelService);
-  readonly connectedCount = this.feed.connectedCount;
-
   readonly mfes = input<MfeDefinition[]>([]);
   readonly msg = this.feed.latest;
   readonly connectedIds = this.feed.connectedIds;
+  /** Connected apps among the ones shown here; other peers on the channel don't count. */
+  readonly connectedCount = computed(() => this.mfes().filter((m) => this.connectedIds().has(m.id)).length);
   readonly pings = this.feed.pings;
   readonly pinging = signal(false);
   /** Briefly true after a ping round, to show every app's answer at once. */
