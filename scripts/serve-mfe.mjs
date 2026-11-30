@@ -15,7 +15,8 @@ const mime = { '.js': 'application/javascript', '.map': 'application/json' };
 
 createServer(async (req, res) => {
   const filePath = resolve(root, `.${req.url?.split('?')[0] || '/'}`);
-  if (!filePath.startsWith(root + sep)) {
+  // `/` resolves to the folder itself: let it fall through to a 404 instead of a 403.
+  if (filePath !== root && !filePath.startsWith(root + sep)) {
     res.writeHead(403).end();
     return;
   }

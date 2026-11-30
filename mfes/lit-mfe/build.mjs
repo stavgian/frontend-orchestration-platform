@@ -1,3 +1,5 @@
+import { realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { build as esbuild } from 'esbuild';
 import { resolve } from 'node:path';
 
@@ -21,6 +23,7 @@ export async function buildBundle() {
 }
 
 // Allow running directly: `node build.mjs`
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compare real file URLs: plain `file://` + argv[1] misses paths with spaces, symlinks and Windows.
+if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   await buildBundle();
 }
