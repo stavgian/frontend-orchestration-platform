@@ -97,7 +97,8 @@ export class MfeLoaderService {
       if (typeof factory === 'function') {
         const module = factory();
         if (typeof module?.default === 'function') {
-          module.default();
+          // Wait, so a failing bootstrap shows its own error instead of a custom-element timeout.
+          await module.default();
         }
       }
     }
