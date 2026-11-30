@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { from, map } from 'rxjs';
 import { ContextService } from '../../core/context/context.service';
 import { ScenarioService } from '../../core/scenario/scenario.service';
+import { appsForContextType } from '../../core/scenario/scenario';
 import { IconComponent } from '../icon/icon.component';
 import { AppCompositionComponent } from '../app-composition/app-composition.component';
 import { MessageChannelComponent } from '../message-channel/message-channel.component';
@@ -33,9 +34,14 @@ export class ContextPageComponent implements OnDestroy {
   readonly record = computed(() => this.scenario()?.contexts.find((c) => c.id === this.contextId()));
   readonly siblings = computed(() => this.scenario()?.contexts ?? []);
   readonly manifest = toSignal(from(this.loader.getManifest()));
-  readonly mfes = computed(() => this.manifest()?.mfes ?? []);
+  /** Only the apps the scenario lists for this record's context type: the ones actually on the page. */
+  readonly mfes = computed(() =>
+    appsForContextType(this.scenario()?.apps ?? [], this.manifest()?.mfes ?? [], this.record()?.contextType).map((a) => a.mfe)
+  );
+  /** How many of the apps on the page are connected to the channel. */
+  readonly connected = computed(() => this.mfes().filter((m) => this.feed.connectedIds().has(m.id)).length);
   /** True once every app on the page is connected to the channel. */
-  readonly synced = computed(() => this.mfes().length > 0 && this.feed.connectedCount() >= this.mfes().length);
+  readonly synced = computed(() => this.mfes().length > 0 && this.connected() === this.mfes().length);
 
   constructor() {
     effect(() => {

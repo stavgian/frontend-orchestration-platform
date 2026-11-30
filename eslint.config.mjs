@@ -2,7 +2,7 @@ import globals from 'globals';
 import nx from '@nx/eslint-plugin';
 
 export default [
-  { ignores: ['**/dist', '**/node_modules'] },
+  { ignores: ['**/dist', '**/.aot', '**/node_modules'] },
   ...nx.configs['flat/base'],
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],
