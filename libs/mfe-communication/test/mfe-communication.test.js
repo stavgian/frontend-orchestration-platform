@@ -263,6 +263,17 @@ test('one responder per type per connection, and system types are reserved', () 
   assert.throws(() => a.respond('system:ping', () => ({})), /reserved/);
 });
 
+test('a stale stop function does not remove a newer responder', async () => {
+  const cart = connect({ id: 'cart' });
+  const checkout = connect({ id: 'checkout' });
+  const stopOld = cart.respond('cart:get-summary', () => 'old');
+  stopOld();
+  cart.respond('cart:get-summary', () => 'new');
+  stopOld(); // e.g. a cleanup that runs twice
+
+  assert.equal(await checkout.request('cart:get-summary', undefined, { timeout: 100 }), 'new');
+});
+
 test('connect requires an id', () => {
   assert.throws(() => connect({}), /needs an id/);
 });

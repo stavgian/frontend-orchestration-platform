@@ -396,8 +396,12 @@ export function connect(options: ConnectOptions): Connection {
       assertConnected();
       assertType(type);
       if (responders.has(type)) throw new Error(`[mfe-communication] "${self.id}" already responds to "${type}"`);
-      responders.set(type, handler as (payload: unknown, request: Message) => unknown);
-      return () => responders.delete(type);
+      const responder = handler as (payload: unknown, request: Message) => unknown;
+      responders.set(type, responder);
+      // Remove only this responder: a stale stop function must not drop a newer one for the same type.
+      return () => {
+        if (responders.get(type) === responder) responders.delete(type);
+      };
     },
     async ping(peerId, pingOptions) {
       assertConnected();
