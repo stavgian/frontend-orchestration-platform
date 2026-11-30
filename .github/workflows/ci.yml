@@ -1,0 +1,44 @@
+name: CI
+
+# Lints, tests and builds every project a change affects, so breakage shows on the pull request
+# instead of in a deploy. e2e is left out: it needs the MFE dev servers running.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  actions: read # nx-set-shas looks up the last successful run
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Derive base and head for nx affected
+        uses: nrwl/nx-set-shas@v4
+        with:
+          main-branch-name: main
+
+      - name: Lint, test and build affected projects
+        run: npx nx affected -t lint test build --exclude=portal-e2e
