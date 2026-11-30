@@ -26,19 +26,22 @@ export class MfeLoaderService {
       await this.loadScript(script);
     }
 
+    let boot: Promise<unknown> | undefined;
     if (definition.type === 'module-federation') {
       if (!definition.remoteEntry) {
         throw new Error(`remoteEntry is required for ${definition.id}`);
       }
 
       await this.loadScript(definition.remoteEntry);
-      await this.initModuleFederation(definition);
+      ({ boot } = await this.initModuleFederation(definition));
     } else if (definition.remoteEntry) {
       // allow loading a module script for non-module federation MFEs
       await this.loadScript(definition.remoteEntry, 'module');
     }
 
-    await this.waitForCustomElement(definition.customElement);
+    const defined = this.waitForCustomElement(definition.customElement);
+    // A failing bootstrap reports its own error right away; a hanging one still hits the element timeout.
+    await (boot ? Promise.race([defined, boot.then(() => defined)]) : defined);
   }
 
   private loadScript(
@@ -68,9 +71,10 @@ export class MfeLoaderService {
     return promise;
   }
 
-  private async initModuleFederation(definition: MfeDefinition): Promise<void> {
+  /** Starts the remote; `boot` is its still-running bootstrap, if it exposes one. */
+  private async initModuleFederation(definition: MfeDefinition): Promise<{ boot?: Promise<unknown> }> {
     if (!definition.remoteName || !definition.exposedModule) {
-      return;
+      return {};
     }
 
     const container = await this.waitForRemoteContainer(
@@ -97,10 +101,12 @@ export class MfeLoaderService {
       if (typeof factory === 'function') {
         const module = factory();
         if (typeof module?.default === 'function') {
-          module.default();
+          // Wrapped in an object so this async function doesn't wait for it; loadMfe races it with a timeout.
+          return { boot: Promise.resolve().then(() => module.default()) };
         }
       }
     }
+    return {};
   }
 
   private waitForCustomElement(tagName: string, timeoutMs = 8000): Promise<void> {

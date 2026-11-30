@@ -158,8 +158,14 @@ async function defineAngularElement() {
   customElements.define('angular-mfe', element);
 }
 
-async function bootstrap() {
-  await defineAngularElement();
+// Runs once: the script bootstraps itself and the portal calls it again. Without the shared promise,
+// two calls in flight would both pass the customElements check and the second define() would throw.
+let defined: Promise<void> | undefined;
+function bootstrap(): Promise<void> {
+  return (defined ??= defineAngularElement().catch((err) => {
+    defined = undefined; // let the portal's "Try again" start over
+    throw err;
+  }));
 }
 
 // Expose Module Federation-like container expected by the portal loader

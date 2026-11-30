@@ -7,7 +7,7 @@ import { FeedMessage, MessageFeedService, isRecipient } from '../../core/messagi
 import { MfeHostComponent } from '../mfe-host/mfe-host.component';
 import { MfeLoaderService } from '../../core/mfe-loader/mfe-loader.service';
 import { Participant, participantForMfe } from '../../core/participants/participants';
-import { ScenarioApp } from '../../core/scenario/scenario';
+import { ScenarioApp, appsForContextType } from '../../core/scenario/scenario';
 import { ScenarioService } from '../../core/scenario/scenario.service';
 
 interface Slot {
@@ -101,16 +101,13 @@ export class AppCompositionComponent implements OnInit {
 
   readonly error = signal<string | undefined>(undefined);
   /** Apps the scenario lists for this context type, joined with how the manifest says to load them. */
-  readonly slots = computed<Slot[]>(() => {
-    const type = this.contextType();
-    const mfes = this.manifestMfes();
-    return (this.scenario()?.apps ?? [])
-      .filter((app) => type && app.contextTypes.includes(type))
-      .flatMap((app) => {
-        const mfe = mfes.find((m) => m.id === app.id);
-        return mfe ? [{ mfe, app, who: participantForMfe(mfe) }] : [];
-      });
-  });
+  readonly slots = computed<Slot[]>(() =>
+    appsForContextType(this.scenario()?.apps ?? [], this.manifestMfes(), this.contextType()).map(({ app, mfe }) => ({
+      mfe,
+      app,
+      who: participantForMfe(mfe),
+    }))
+  );
 
   constructor() {
     // Every message, even several in the same instant.

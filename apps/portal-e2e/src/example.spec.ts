@@ -19,7 +19,7 @@ test('context switch reaches every app without reloading them, and events cross 
   await expect(page.locator('lit-mfe')).toContainText('Document added');
 
   // The shell changes the context; the same elements stay mounted and update themselves.
-  await page.getByRole('link', { name: 'CASE-2026-1083' }).click();
+  await page.getByLabel('Switch case').selectOption('CASE-2026-1083');
   for (const tag of tags) await expect(page.locator(`${tag}`)).toContainText('CASE-2026-1083');
   expect(await page.locator('react-mfe').elementHandle().then((h) => h?.evaluate((a, b) => a === b, handle))).toBe(true);
 });
