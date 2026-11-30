@@ -58,7 +58,6 @@ export class MessageFeedService implements OnDestroy {
   readonly arrivals = new Subject<FeedMessage>();
   /** Newest event, request or reply (presence changes excluded). */
   readonly latest = signal<FeedMessage | undefined>(undefined);
-  /** Ids of apps currently connected to the channel. */
   /** Apps currently connected, with what they told the channel about themselves. */
   readonly peers = signal<PeerInfo[]>([]);
   readonly connectedIds = computed<ReadonlySet<string>>(
@@ -87,7 +86,6 @@ export class MessageFeedService implements OnDestroy {
       .catch(() => undefined); // The page reports a failed manifest; senders then show as unknown.
   }
 
-  /** To everyone, or with `to` to one app only. */
   /** Request/response health check: asks every connected app to answer. */
   async pingAll(): Promise<void> {
     const results = await Promise.all(
@@ -138,11 +136,14 @@ export class MessageFeedService implements OnDestroy {
       envelope,
     };
 
-    if (kind === 'request')
+    if (kind === 'request') {
       this.requests.set(envelope.id, {
         type: envelope.type,
         at: performance.now(),
       });
+      // Requests nobody answers are never removed by a reply: forget the oldest (Maps keep insertion order).
+      if (this.requests.size > MAX_MESSAGES) this.requests.delete(this.requests.keys().next().value!);
+    }
     if (kind === 'reply') {
       const reply = envelope.payload as ReplyPayload;
       const request = envelope.inReplyTo
