@@ -1,6 +1,6 @@
 {
   "name": "@stavgian/mfe-communication",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Typed events, requests and presence between micro-frontends on one page. Under 4 KB gzipped, no dependencies, built on browser CustomEvents.",
   "keywords": [
     "microfrontends",
