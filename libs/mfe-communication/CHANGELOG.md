@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1 (2026-11-30)
+
+### Fixes
+
+- The function returned by `respond()` now removes only the responder it registered. Before, calling an old stop function again (for example from a cleanup that runs twice) removed a newer responder for the same type, and requests to it timed out.
+
 ## 2.0.0 (2026-11-17)
 
 A new API. Version 1.0.0 was an early draft with standalone `publish()` and `subscribe()` functions; 2.0.0 replaces it.
