@@ -79,6 +79,20 @@ const APPS: AppRow[] = [
     toast: 'Risk score is now 75 (high)',
     reaction: { tag: 'angular-mfe', text: 'High (75)' },
   },
+  {
+    tag: 'angular-mfe',
+    app: 'Legal',
+    button: 'Draft advice',
+    title: `Draft advice ${CASE}`,
+    fill: async (c) => {
+      await c.getByLabel('Advice').fill('Accept mediation; cap exposure at €40k');
+    },
+    invalid: async (c) => {
+      await c.getByLabel('Advice').fill('   ');
+    },
+    toast: 'Advice saved for the client',
+    reaction: { tag: 'svelte-mfe', text: 'Legal advice ready to share' },
+  },
 ];
 
 // Content is slotted: a light-DOM child of <modal-dock>, not a DOM descendant of the dialog.

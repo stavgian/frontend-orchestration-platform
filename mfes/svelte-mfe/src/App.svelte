@@ -40,6 +40,7 @@
   // Other departments' events become entries in the client's history.
   bus.subscribe('document:uploaded', ({ payload: p }) => log(p.contextId, `Client to be informed: "${p.name}" was added`));
   bus.subscribe('billing:updated', ({ payload: p }) => log(p.contextId, `Invoice draft updated: ${p.totalHours} h, €${p.amount}`));
+  bus.subscribe('legal:advice:saved', ({ payload: p }) => log(p.contextId, 'Legal advice ready to share'));
   onDestroy(() => bus.disconnect());
 </script>
 
