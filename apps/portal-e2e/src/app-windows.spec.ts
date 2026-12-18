@@ -1,0 +1,102 @@
+import { test, expect, Locator, Page } from '@playwright/test';
+
+// Every department app opens a window from its page; Save publishes an event that
+// other apps react to. Needs the MFE dev servers: `npm run serve:all`.
+
+type AppRow = {
+  tag: string;
+  app: string;
+  button: string;
+  title: string;
+  fill: (c: Locator) => Promise<void>;
+  invalid: (c: Locator) => Promise<void>;
+  toast: string;
+  reaction: { tag: string; text: string };
+};
+
+const CASE = 'CASE-2026-1082';
+
+const APPS: AppRow[] = [
+  {
+    tag: 'js-mfe',
+    app: 'Compliance',
+    button: 'Open review',
+    title: `Review ${CASE}`,
+    fill: async (c) => {
+      await c.getByLabel('Result').selectOption({ label: 'Needs review' });
+      await c.getByLabel('Notes').fill('Signature missing');
+    },
+    invalid: async (c) => {
+      await c.getByLabel('Result').selectOption({ label: 'Needs review' });
+    },
+    toast: 'Manual review: needs review',
+    reaction: { tag: 'angular-mfe', text: 'Manual review: review' },
+  },
+];
+
+// Content is slotted: a light-DOM child of <modal-dock>, not a DOM descendant of the dialog.
+const content = (page: Page) => page.locator('modal-dock > [slot="active"]');
+const dialog = (page: Page, row: AppRow) => page.getByRole('dialog', { name: `${row.title} ${row.app}` });
+
+async function openFrom(page: Page, row: AppRow) {
+  await page.goto(`/${CASE}`);
+  await page.locator(row.tag).getByRole('button', { name: row.button, exact: true }).click();
+  await expect(dialog(page, row)).toBeVisible();
+}
+
+for (const row of APPS) {
+  test.describe(row.app, () => {
+    test('shows its app and saves after its page is gone', async ({ page }) => {
+      await openFrom(page, row);
+      await expect(dialog(page, row)).toContainText(row.app);
+      await row.fill(content(page));
+      await page.getByRole('link', { name: /^All / }).click();
+      await expect(page.locator(row.tag)).toHaveCount(0);
+      await content(page).getByRole('button', { name: 'Save' }).click();
+      await expect(dialog(page, row)).toHaveCount(0);
+      await expect(page.getByText(row.toast).first()).toBeVisible();
+    });
+
+    test('saving updates the apps that listen', async ({ page }) => {
+      await openFrom(page, row);
+      await row.fill(content(page));
+      await content(page).getByRole('button', { name: 'Save' }).click();
+      await expect(dialog(page, row)).toHaveCount(0);
+      await expect(page.locator(row.reaction.tag)).toContainText(row.reaction.text);
+    });
+
+    test('✕ with unsaved changes asks first', async ({ page }) => {
+      await openFrom(page, row);
+      await row.fill(content(page));
+      page.once('dialog', (d) => d.dismiss());
+      await dialog(page, row).getByRole('button', { name: 'Close' }).click();
+      await expect(dialog(page, row)).toBeVisible();
+    });
+
+    test('invalid input does not save', async ({ page }) => {
+      await openFrom(page, row);
+      await row.invalid(content(page));
+      await content(page).getByRole('button', { name: 'Save' }).click();
+      await expect(dialog(page, row)).toBeVisible();
+      await expect(page.getByText(row.toast)).toHaveCount(0);
+    });
+  });
+}
+
+test('two windows from one app keep its connection until both close', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const row = APPS[0];
+  await openFrom(page, row);
+  await page.locator(row.tag).getByRole('button', { name: row.button, exact: true }).click();
+  await page.getByRole('link', { name: /^All / }).click();
+  // Two review windows: the second is expanded, the first is in the bar.
+  await row.fill(content(page));
+  await content(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(row.toast).first()).toBeVisible();
+  await page.getByRole('navigation', { name: 'Minimized windows' }).getByRole('button', { name: /^Close / }).click();
+  await page.getByRole('link', { name: `Open case ${CASE}` }).click();
+  await expect(page.locator(row.tag)).toContainText('Conflict check');
+  expect(errors.filter((e) => /disconnected|modal-dock/.test(e))).toEqual([]);
+});

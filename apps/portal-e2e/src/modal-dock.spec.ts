@@ -281,27 +281,3 @@ test('a full bar scrolls sideways without clipping its entries', async ({ page }
   expect(fits.itemBottom).toBeLessThanOrEqual(fits.navInner);
 });
 
-// The tests below need the MFE dev servers: `npm run serve:all`.
-test.describe('js-mfe', () => {
-  test('opens a review window that outlives its page', async ({ page }) => {
-    await page.goto('/CASE-2026-1082');
-    await page.locator('js-mfe').getByRole('button', { name: 'Open review' }).click();
-    await expect(dialog(page, 'Review CASE-2026-1082')).toBeVisible();
-    await expect(content(page).getByLabel('Notes')).toBeVisible();
-    await page.getByRole('link', { name: /^All / }).click();
-    await expect(page.locator('js-mfe')).toHaveCount(0);
-    await expect(dialog(page, 'Review CASE-2026-1082')).toBeVisible();
-    await expect(content(page).getByLabel('Notes')).toBeVisible();
-  });
-
-  test('guards unsaved notes and closes from its Done button', async ({ page }) => {
-    await page.goto('/CASE-2026-1082');
-    await page.locator('js-mfe').getByRole('button', { name: 'Open review' }).click();
-    await content(page).getByLabel('Notes').fill('half-written');
-    page.once('dialog', (d) => d.dismiss());
-    await dialog(page, 'Review CASE-2026-1082').getByRole('button', { name: 'Close' }).click();
-    await expect(dialog(page, 'Review CASE-2026-1082')).toBeVisible();
-    await content(page).getByRole('button', { name: 'Done' }).click();
-    await expect(dialog(page, 'Review CASE-2026-1082')).toHaveCount(0);
-  });
-});
