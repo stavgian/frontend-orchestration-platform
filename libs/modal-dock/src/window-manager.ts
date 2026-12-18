@@ -10,6 +10,12 @@ export interface OpenOptions {
   title: string;
   /** Who opened the window, e.g. an app id. Shown in the bar's tooltip. */
   owner?: string;
+  /** This window's width, e.g. `'480px'`. Default: `--modal-dock-width`. Never wider than the screen. */
+  width?: string;
+  /** This window's height, e.g. `'70vh'`. Default: fits the content. Never taller than the screen. */
+  height?: string;
+  /** Space around this window's content, e.g. `'0'`. Default: `--modal-dock-padding`. */
+  padding?: string;
 }
 
 export interface WindowInfo {

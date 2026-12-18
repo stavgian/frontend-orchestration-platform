@@ -49,8 +49,9 @@ const STYLES = `
     --_owner: var(--_neutral);
     inset: 24px 24px calc(var(--_bar) + 24px);
     margin: auto;
-    width: min(var(--modal-dock-width, 720px), calc(100% - 48px));
-    height: fit-content;
+    width: min(var(--_width, var(--modal-dock-width, 720px)), calc(100% - 48px));
+    height: var(--_height, fit-content);
+    box-sizing: border-box;
     max-height: calc(100dvh - 48px - var(--_bar));
     display: flex;
     flex-direction: column;
@@ -79,7 +80,7 @@ const STYLES = `
   .icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: var(--_muted); }
   .icon:hover { color: var(--_fg); background: color-mix(in srgb, var(--_fg) 8%, transparent); }
   .icon.danger:hover { color: #c92a2a; background: color-mix(in srgb, #c92a2a 14%, transparent); }
-  ::slotted(*) { display: block; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px; }
+  ::slotted(*) { display: block; flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--_padding, var(--modal-dock-padding, 20px)); }
   .bar {
     left: 0; right: 0; bottom: 0; height: var(--_bar); box-sizing: border-box;
     display: flex; align-items: center; gap: 8px; padding: 0 12px;
@@ -110,12 +111,15 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 // Static markup only: nothing from callers ever goes through innerHTML.
 const stroke = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
-const ICONS = {
+const DEFAULT_ICONS = {
   minimize: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" ${stroke}/></svg>`,
   maximize: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5" ${stroke}/></svg>`,
   restoreSize: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h5a1.5 1.5 0 0 1 1.5 1.5v5" ${stroke}/><rect x="3.5" y="6" width="6.5" height="6.5" rx="1.5" ${stroke}/></svg>`,
   close: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7-7 7" ${stroke}/></svg>`,
 };
+
+/** The header and bar icons. The host may replace any of them with its own SVG markup. */
+export type DockIcons = Record<keyof typeof DEFAULT_ICONS, string>;
 
 const button = (label: string, icon: string, onClick: () => void) => {
   const el = document.createElement('button');
@@ -164,6 +168,11 @@ export class ModalDockElement extends HTMLElement {
   private readonly maximizeButton: HTMLButtonElement;
   private readonly bar: HTMLElement;
   private readonly backdrop: HTMLElement;
+  private iconSet: DockIcons = { ...DEFAULT_ICONS };
+  private readonly minimizeButton: HTMLButtonElement;
+  private readonly closeButton: HTMLButtonElement;
+  /** Per-window sizes, as given to open(). */
+  private readonly sizes = new Map<string, { width?: string; height?: string }>();
   private expandedId?: string;
   private opening = false;
   private shiftTab = false;
@@ -204,15 +213,16 @@ export class ModalDockElement extends HTMLElement {
     this.ownerLine.part.add('owner');
     titles.append(this.heading, this.ownerLine);
     const current = () => this.expandedId ?? '';
-    this.maximizeButton = button('Maximize', ICONS.maximize, () => {
+    this.maximizeButton = button('Maximize', DEFAULT_ICONS.maximize, () => {
       const win = this.manager.get(current());
       if (win) this.manager.setMaximized(win.id, !win.maximized);
     });
-    const closeButton = button('Close', ICONS.close, () => void this.manager.close(current()));
+    const closeButton = (this.closeButton = button('Close', DEFAULT_ICONS.close, () => void this.manager.close(current())));
     closeButton.classList.add('danger');
+    this.minimizeButton = button('Minimize', DEFAULT_ICONS.minimize, () => this.manager.minimize(current()));
     const tools = document.createElement('div');
     tools.className = 'tools';
-    tools.append(button('Minimize', ICONS.minimize, () => this.manager.minimize(current())), this.maximizeButton, closeButton);
+    tools.append(this.minimizeButton, this.maximizeButton, closeButton);
     header.append(this.badge, titles, tools);
     const slot = document.createElement('slot');
     slot.name = 'active';
@@ -321,6 +331,24 @@ export class ModalDockElement extends HTMLElement {
     this.update(false);
   }
 
+  /**
+   * The icons in the window header and the bar. Set any of them to your own SVG markup (trusted:
+   * it is inserted as HTML); the ones you leave out keep the defaults.
+   */
+  get icons(): DockIcons {
+    return { ...this.iconSet };
+  }
+
+  set icons(icons: Partial<DockIcons> | undefined) {
+    this.iconSet = { ...DEFAULT_ICONS };
+    for (const key of Object.keys(DEFAULT_ICONS) as (keyof DockIcons)[]) {
+      if (typeof icons?.[key] === 'string') this.iconSet[key] = icons[key]!;
+    }
+    this.minimizeButton.innerHTML = this.iconSet.minimize;
+    this.closeButton.innerHTML = this.iconSet.close;
+    this.update(false);
+  }
+
   /** Every open window, in the order they were opened. */
   get windows(): readonly DockWindow[] {
     return Object.freeze(this.manager.windows.map((w) => this.handles.get(w.id)!));
@@ -340,6 +368,8 @@ export class ModalDockElement extends HTMLElement {
     const { id } = info;
     const container = document.createElement('div');
     container.dataset['modalDockWindow'] = id;
+    setVar(container, '--_padding', cssValue('padding', options.padding));
+    this.sizes.set(id, { width: cssValue('width', options.width), height: cssValue('height', options.height) });
     container.addEventListener(CLOSE_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       void this.manager.close(id);
@@ -395,7 +425,7 @@ export class ModalDockElement extends HTMLElement {
       // Only take focus back if the user's focus was in the dock (or nowhere), never from the page.
       if ((id === previous && focusWasInPrevious) || focusedBarId === id || focusWasNowhere) closedFocus = this.returnFocus.get(id);
       container.remove();
-      for (const map of [this.containers, this.handles, this.returnFocus, this.scrollTops]) map.delete(id);
+      for (const map of [this.containers, this.handles, this.returnFocus, this.scrollTops, this.sizes]) map.delete(id);
     }
 
     for (const [id, container] of this.containers) {
@@ -416,7 +446,10 @@ export class ModalDockElement extends HTMLElement {
     this.badge.hidden = !owner;
     setOwnerColor(this.frame, owner?.color);
     this.maximizeButton.setAttribute('aria-label', expanded?.maximized ? 'Restore size' : 'Maximize');
-    this.maximizeButton.innerHTML = expanded?.maximized ? ICONS.restoreSize : ICONS.maximize;
+    this.maximizeButton.innerHTML = expanded?.maximized ? this.iconSet.restoreSize : this.iconSet.maximize;
+    const size = expanded && this.sizes.get(expanded.id);
+    setVar(this.frame, '--_width', size?.width);
+    setVar(this.frame, '--_height', size?.height);
 
     const minimized = windows.filter((w) => w.state === 'minimized');
     this.bar.replaceChildren(...minimized.map((w) => this.barItem(w)));
@@ -519,7 +552,7 @@ export class ModalDockElement extends HTMLElement {
     }
     restore.append(label);
     restore.addEventListener('click', () => this.manager.restore(win.id));
-    const close = button(`Close ${win.title}`, ICONS.close, () => void this.manager.close(win.id));
+    const close = button(`Close ${win.title}`, this.iconSet.close, () => void this.manager.close(win.id));
     close.classList.add('close');
     item.append(restore, close);
     return item;
@@ -538,8 +571,17 @@ export class ModalDockElement extends HTMLElement {
 }
 
 function setOwnerColor(el: HTMLElement, color: string | undefined): void {
-  if (color) el.style.setProperty('--_owner', color);
-  else el.style.removeProperty('--_owner');
+  setVar(el, '--_owner', color);
+}
+
+function setVar(el: HTMLElement, name: string, value: string | undefined): void {
+  if (value) el.style.setProperty(name, value);
+  else el.style.removeProperty(name);
+}
+
+/** `value` if CSS accepts it for `property`, else undefined. */
+function cssValue(property: string, value: unknown): string | undefined {
+  return typeof value === 'string' && value && CSS.supports(property, value) ? value : undefined;
 }
 
 /** The last focusable element under `root`, looking inside open shadow roots. */

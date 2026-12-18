@@ -284,6 +284,49 @@ test('a full bar scrolls sideways without clipping its entries', async ({ page }
 });
 
 
+test('a window sets its own width, height and padding; others keep the defaults', async ({ page }) => {
+  await page.evaluate(() => {
+    const dock = document.querySelector('modal-dock') as any;
+    dock.open({ title: 'Plain' }).element.innerHTML = '<p>plain</p>';
+    dock.open({ title: 'Sized', width: '480px', height: '300px', padding: '0' }).element.innerHTML = '<p>sized</p>';
+  });
+  const box = () => dialog(page, 'Sized').evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
+  expect(await box()).toEqual([480, 300]);
+  await expect(content(page)).toHaveCSS('padding-top', '0px');
+  await bar(page).getByRole('button', { name: 'Plain', exact: true }).click();
+  expect(await dialog(page, 'Plain').evaluate((el: HTMLElement) => el.offsetWidth)).toBe(720);
+  await expect(content(page)).toHaveCSS('padding-top', '20px');
+});
+
+test('sizes CSS does not accept are ignored', async ({ page }) => {
+  await page.evaluate(() => {
+    const dock = document.querySelector('modal-dock') as any;
+    dock.open({ title: 'A', width: 'red', padding: 'nope' }).element.innerHTML = '<p>a</p>';
+  });
+  expect(await dialog(page, 'A').evaluate((el: HTMLElement) => el.offsetWidth)).toBe(720);
+  await expect(content(page)).toHaveCSS('padding-top', '20px');
+});
+
+test('the host sets the padding for every window', async ({ page }) => {
+  await page.evaluate(() => (document.querySelector('modal-dock') as HTMLElement).style.setProperty('--modal-dock-padding', '8px'));
+  await openWindow(page, 'A', '<p>a</p>');
+  await expect(content(page)).toHaveCSS('padding-top', '8px');
+});
+
+test('the host replaces icons; the rest keep the defaults', async ({ page }) => {
+  await page.evaluate(() => {
+    (document.querySelector('modal-dock') as any).icons = { close: '<svg data-icon="custom-close" viewBox="0 0 16 16"></svg>' };
+  });
+  await openWindow(page, 'A', '<p>a</p>');
+  await openWindow(page, 'B', '<p>b</p>');
+  const icons = await page.evaluate(() =>
+    [...document.querySelector('modal-dock')!.shadowRoot!.querySelectorAll('button[aria-label^="Close"], button[aria-label="Minimize"]')].map(
+      (b) => `${b.getAttribute('aria-label')}:${b.querySelector('svg')?.getAttribute('data-icon') ?? 'default'}`
+    )
+  );
+  expect(icons).toEqual(['Minimize:default', 'Close:custom-close', 'Close A:custom-close']);
+});
+
 test.describe('blocking', () => {
   const insideDock = (page: Page) =>
     page.evaluate(() => {
