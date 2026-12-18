@@ -173,6 +173,38 @@ test('the change event and windows list follow every change', async ({ page }) =
   expect(result.attr).toBe(true);
 });
 
+test('a bar entry keeps focus when another window changes', async ({ page }) => {
+  for (const t of ['A', 'B', 'C', 'D']) await openWindow(page, t);
+  await dialog(page, 'D').getByRole('button', { name: 'Minimize' }).click();
+  const c = bar(page).getByRole('button', { name: 'C', exact: true });
+  await c.focus();
+  await page.evaluate(() => (window as any).wins.A.setTitle('A renamed'));
+  await expect(c).toBeFocused();
+});
+
+test('a background close does not move focus the user put elsewhere', async ({ page }) => {
+  await page.getByRole('button', { name: 'How it works' }).focus();
+  await openWindow(page, 'A', '<p>a</p>');
+  const link = page.getByRole('link', { name: /^Open case CASE-/ }).first();
+  await link.focus();
+  await page.evaluate(() => (window as any).wins.A.close());
+  await expect(dialog(page, 'A')).toHaveCount(0);
+  await expect(link).toBeFocused();
+});
+
+test('a full bar scrolls sideways without clipping its entries', async ({ page }) => {
+  for (let i = 0; i < 30; i++) await openWindow(page, `Window ${i}`);
+  await dialog(page, 'Window 29').getByRole('button', { name: 'Minimize' }).click();
+  const fits = await page.evaluate(() => {
+    const nav = document.querySelector('modal-dock')!.shadowRoot!.querySelector('nav')!;
+    const item = nav.querySelector('.item')!.getBoundingClientRect();
+    return { scrollsX: nav.scrollWidth > nav.clientWidth, overflowY: nav.scrollHeight > nav.clientHeight, itemBottom: item.bottom, navInner: nav.getBoundingClientRect().top + nav.clientTop + nav.clientHeight };
+  });
+  expect(fits.scrollsX).toBe(true);
+  expect(fits.overflowY).toBe(false);
+  expect(fits.itemBottom).toBeLessThanOrEqual(fits.navInner);
+});
+
 // The tests below need the MFE dev servers: `npm run serve:all`.
 test.describe('js-mfe', () => {
   test('opens a review window that outlives its page', async ({ page }) => {

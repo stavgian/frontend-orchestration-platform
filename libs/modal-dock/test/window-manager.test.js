@@ -193,3 +193,18 @@ test('snapshots are frozen', () => {
   assert.ok(Object.isFrozen(a));
   assert.ok(Object.isFrozen(m.windows));
 });
+
+test('a close handler that throws still closes the window and runs the others', async (t) => {
+  const error = t.mock.method(console, 'error', () => undefined);
+  const { m } = setup();
+  const a = m.add({ title: 'A' });
+  let second = false;
+  m.onClose(a.id, () => {
+    throw new Error('unmount failed');
+  });
+  m.onClose(a.id, () => (second = true));
+  assert.equal(await m.close(a.id), true);
+  assert.equal(m.get(a.id), undefined);
+  assert.equal(second, true);
+  assert.equal(error.mock.callCount(), 1);
+});

@@ -61,7 +61,7 @@ const STYLES = `
   .bar {
     left: 0; right: 0; bottom: 0; height: var(--_bar); box-sizing: border-box;
     display: flex; align-items: center; gap: 6px; padding: 0 8px;
-    overflow-x: auto; border-top: 1px solid var(--_border);
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; border-top: 1px solid var(--_border);
   }
   .item { flex: 0 0 auto; display: flex; max-width: 220px; border: 1px solid var(--_border); border-radius: 8px; }
   .restore { flex: 1; min-width: 0; text-align: start; }
@@ -206,6 +206,9 @@ export class ModalDockElement extends HTMLElement {
     const previous = this.expandedId;
     const focusWasInPrevious = previous !== undefined && this.focusIsIn(previous);
     const focusWasInBar = this.root.activeElement !== null && this.bar.contains(this.root.activeElement);
+    const focusedBarButton = focusWasInBar ? this.root.activeElement : null;
+    const focusedBarId = (focusedBarButton?.closest('.item') as HTMLElement | null)?.dataset['id'];
+    const focusWasNowhere = document.activeElement === null || document.activeElement === document.body;
 
     // Remember where the outgoing window was scrolled; hidden content can lose it.
     if (previous && previous !== expanded?.id) {
@@ -217,7 +220,8 @@ export class ModalDockElement extends HTMLElement {
     let closedFocus: Element | null | undefined;
     for (const [id, container] of this.containers) {
       if (windows.some((w) => w.id === id)) continue;
-      if (id === previous || focusWasInBar) closedFocus = this.returnFocus.get(id);
+      // Only take focus back if the user's focus was in the dock (or nowhere), never from the page.
+      if ((id === previous && focusWasInPrevious) || focusedBarId === id || focusWasNowhere) closedFocus = this.returnFocus.get(id);
       container.remove();
       for (const map of [this.containers, this.handles, this.returnFocus, this.scrollTops]) map.delete(id);
     }
@@ -235,6 +239,11 @@ export class ModalDockElement extends HTMLElement {
 
     const minimized = windows.filter((w) => w.state === 'minimized');
     this.bar.replaceChildren(...minimized.map((w) => this.barItem(w)));
+    // Rebuilding the bar drops the focused entry: put focus back on the same button.
+    if (focusedBarId) {
+      const isClose = focusedBarButton?.classList.contains('restore') === false;
+      this.bar.querySelector<HTMLElement>(`[data-id="${CSS.escape(focusedBarId)}"] ${isClose ? '.close' : '.restore'}`)?.focus();
+    }
     this.bar.hidden = minimized.length === 0;
     this.toggleAttribute('bar-visible', minimized.length > 0);
     this.expandedId = expanded?.id;
@@ -273,7 +282,9 @@ export class ModalDockElement extends HTMLElement {
     label.textContent = win.title;
     restore.append(label);
     restore.addEventListener('click', () => this.manager.restore(win.id));
-    item.append(restore, button(`Close ${win.title}`, '✕', () => void this.manager.close(win.id)));
+    const close = button(`Close ${win.title}`, '✕', () => void this.manager.close(win.id));
+    close.className = 'close';
+    item.append(restore, close);
     return item;
   }
 

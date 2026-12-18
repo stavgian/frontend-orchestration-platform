@@ -139,7 +139,14 @@ export class WindowManager {
       }
       if (allowed === false) return false;
     }
-    for (const handler of [...record.closeHandlers]) handler();
+    for (const handler of [...record.closeHandlers]) {
+      try {
+        handler();
+      } catch (error) {
+        // The content is already being torn down: close anyway, or the user is stuck with it.
+        console.error('modal-dock: a close handler failed; the window closes anyway.', error);
+      }
+    }
     this.records.splice(this.records.indexOf(record), 1);
     this.onChange();
     return true;
