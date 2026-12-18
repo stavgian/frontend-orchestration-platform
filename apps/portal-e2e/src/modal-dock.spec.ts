@@ -324,6 +324,29 @@ test.describe('blocking', () => {
     expect(hit).toBeNull();
   });
 
+  test('the page behind does not scroll and a maximized window fills the whole browser', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 500 });
+    await openWindow(page, 'A', '<p>a</p>');
+    await page.mouse.move(500, 250);
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await dialog(page, 'A').getByRole('button', { name: 'Maximize' }).click();
+    const width = await dialog(page, 'A').evaluate((el) => el.getBoundingClientRect().width);
+    expect(width).toBe(1000);
+  });
+
+  test('the page scrolls again once every window is minimized, from where it was', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 500 });
+    await page.evaluate(() => scrollTo(0, 120));
+    await openWindow(page, 'A', '<p>a</p>');
+    expect(await page.evaluate(() => scrollY)).toBe(120);
+    await dialog(page, 'A').getByRole('button', { name: 'Minimize' }).click();
+    await page.mouse.move(500, 200);
+    await page.mouse.wheel(0, 100);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(120);
+  });
+
   test('Tab and Shift+Tab stay inside the window and the bar', async ({ page }) => {
     await openWindow(page, 'A', '<p>a</p>');
     await openWindow(page, 'B', '<label>Name <input></label><button>Save</button>');

@@ -35,7 +35,7 @@ By default windows float: the page behind an expanded window stays usable. Add `
 <modal-dock blocking></modal-dock>
 ```
 
-While a window is expanded, a backdrop dims the page and swallows clicks on it. Clicking the backdrop does nothing, so a stray click never hides half-filled work. Tab and Shift+Tab cycle through the window and the bar only, and the window is announced as modal (`aria-modal="true"`). The bar stays usable, so the user can still switch windows. Esc minimizes the window, and once every window is minimized the page works normally again. The attribute can be toggled at any time. Scrolling the page with the wheel is not blocked.
+While a window is expanded, a backdrop dims the page and swallows clicks on it. Clicking the backdrop does nothing, so a stray click never hides half-filled work. Tab and Shift+Tab cycle through the window and the bar only, and the window is announced as modal (`aria-modal="true"`). The bar stays usable, so the user can still switch windows. Esc minimizes the window, and once every window is minimized the page works normally again. The page behind stops scrolling too: the dock sets `overflow: hidden` on `<html>` and pads it by the scrollbar's width so nothing shifts, then restores both. The attribute can be toggled at any time.
 
 ## Opening a window
 

@@ -167,6 +167,8 @@ export class ModalDockElement extends HTMLElement {
   private expandedId?: string;
   private opening = false;
   private shiftTab = false;
+  /** The page's own overflow and padding while blocking has locked its scroll. */
+  private pageLock?: { overflow: string; paddingRight: string };
 
   static readonly observedAttributes = ['blocking'];
 
@@ -247,6 +249,25 @@ export class ModalDockElement extends HTMLElement {
   disconnectedCallback(): void {
     document.removeEventListener('keydown', this.trackTab, true);
     document.removeEventListener('focusin', this.keepFocus, true);
+    this.lockPage(false);
+  }
+
+  /**
+   * Blocking also stops the page behind from scrolling. Its scrollbar goes away, so the
+   * dock spans the whole browser; padding the width of the scrollbar keeps the page still.
+   */
+  private lockPage(lock: boolean): void {
+    const html = document.documentElement;
+    if (lock && !this.pageLock) {
+      const scrollbar = innerWidth - html.clientWidth;
+      this.pageLock = { overflow: html.style.overflow, paddingRight: html.style.paddingRight };
+      html.style.overflow = 'hidden';
+      if (scrollbar > 0) html.style.paddingRight = `calc(${getComputedStyle(html).paddingRight} + ${scrollbar}px)`;
+    } else if (!lock && this.pageLock) {
+      html.style.overflow = this.pageLock.overflow;
+      html.style.paddingRight = this.pageLock.paddingRight;
+      this.pageLock = undefined;
+    }
   }
 
   attributeChangedCallback(): void {
@@ -385,6 +406,7 @@ export class ModalDockElement extends HTMLElement {
     this.frame.hidden = !expanded;
     this.backdrop.hidden = !(expanded && this.hasAttribute('blocking'));
     this.frame.setAttribute('aria-modal', String(!this.backdrop.hidden));
+    this.lockPage(!this.backdrop.hidden && this.isConnected);
     this.frame.classList.toggle('maximized', Boolean(expanded?.maximized));
     this.heading.textContent = expanded?.title ?? '';
     const owner = expanded && this.resolveOwner(expanded.owner);
