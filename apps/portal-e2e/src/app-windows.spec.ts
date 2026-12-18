@@ -47,6 +47,22 @@ const APPS: AppRow[] = [
     toast: 'Added "Site photos.zip"',
     reaction: { tag: 'js-mfe', text: 'Document screening: Site photos.zip' },
   },
+  {
+    tag: 'vue-mfe',
+    app: 'Finance',
+    button: 'Log time',
+    title: `Log time ${CASE}`,
+    fill: async (c) => {
+      await c.getByLabel('Hours').fill('2');
+      await c.getByLabel('Description').fill('Draft settlement letter');
+    },
+    invalid: async (c) => {
+      await c.getByLabel('Hours').fill('25');
+      await c.getByLabel('Description').fill('Too many hours');
+    },
+    toast: 'Logged 2 h, 11.5 h billed in total',
+    reaction: { tag: 'svelte-mfe', text: 'Invoice draft updated: 11.5 h' },
+  },
 ];
 
 // Content is slotted: a light-DOM child of <modal-dock>, not a DOM descendant of the dialog.
