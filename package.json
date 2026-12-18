@@ -5,15 +5,18 @@
   "license": "MIT",
   "workspaces": [
     "libs/mfe-communication",
+    "libs/modal-dock",
     "mfes/*"
   ],
   "scripts": {
     "nx": "nx",
-    "postinstall": "npm run build -w @stavgian/mfe-communication",
+    "postinstall": "npm run build -w @stavgian/mfe-communication && npm run build -w @stavgian/modal-dock",
     "build": "nx run-many --target=build --all",
     "build:github-pages": "node scripts/build-github-pages.mjs",
     "build:mfe-communication": "nx run mfe-communication:build",
     "test:mfe-communication": "nx run mfe-communication:test",
+    "build:modal-dock": "nx run modal-dock:build",
+    "test:modal-dock": "nx run modal-dock:test",
     "build:angular-mfe": "npm run build -w angular-mfe",
     "build:react-mfe": "npm run build -w react-mfe",
     "build:js-mfe": "npm run build -w js-mfe",
