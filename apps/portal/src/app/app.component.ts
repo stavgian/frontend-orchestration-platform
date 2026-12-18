@@ -1,5 +1,6 @@
 import {
   Component,
+  CUSTOM_ELEMENTS_SCHEMA,
   OnInit,
   inject,
   ChangeDetectionStrategy,
@@ -32,6 +33,8 @@ import { version } from '../../package.json';
     ProjectLinksComponent,
     ToastStackComponent,
   ],
+  // <modal-dock> is a custom element from @stavgian/modal-dock.
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './app.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.component.scss',

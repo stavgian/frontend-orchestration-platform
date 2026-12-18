@@ -1,0 +1,174 @@
+import { test, expect, Page } from '@playwright/test';
+
+// These drive <modal-dock> directly from the page and need only the portal.
+
+type Opened = { id: string };
+
+/** Opens a window from the page and fills it with `html`. Returns the window id. */
+const openWindow = (page: Page, title: string, html = '', owner?: string) =>
+  page.evaluate(
+    ([title, html, owner]) => {
+      const dock = document.querySelector('modal-dock') as any;
+      const win = dock.open({ title, owner });
+      win.element.innerHTML = html;
+      (window as any).wins ??= {};
+      (window as any).wins[title] = win;
+      return { id: win.id } as Opened;
+    },
+    [title, html, owner] as const
+  );
+
+const dialog = (page: Page, name: string) => page.getByRole('dialog', { name });
+// Content is slotted: a light-DOM child of <modal-dock>, not a DOM descendant of the dialog.
+const content = (page: Page) => page.locator('modal-dock > [slot="active"]');
+const bar = (page: Page) => page.getByRole('navigation', { name: 'Minimized windows' });
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => customElements.get('modal-dock'));
+});
+
+test('open shows a labeled floating dialog with three header buttons', async ({ page }) => {
+  await openWindow(page, 'A', '<p>hello</p>');
+  const a = dialog(page, 'A');
+  await expect(a).toBeVisible();
+  await expect(content(page)).toContainText('hello');
+  const labels = await a.getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  expect(labels).toEqual(['Minimize', 'Maximize', 'Close']);
+  // No backdrop: the page corner is still the page, not the dock.
+  const hit = await page.evaluate(() => document.elementFromPoint(4, 4)?.closest('modal-dock') ?? null);
+  expect(hit).toBeNull();
+});
+
+test('content keeps typed input across minimize and restore', async ({ page }) => {
+  await openWindow(page, 'A', '<label>Name <input></label>');
+  await content(page).getByLabel('Name').fill('kept');
+  await dialog(page, 'A').getByRole('button', { name: 'Minimize' }).click();
+  await expect(dialog(page, 'A')).toBeHidden();
+  await bar(page).getByRole('button', { name: 'A', exact: true }).click();
+  await expect(content(page).getByLabel('Name')).toHaveValue('kept');
+});
+
+test('opening a second window minimizes the first; the bar switches between them', async ({ page }) => {
+  await openWindow(page, 'A', '<p>a</p>');
+  await openWindow(page, 'B', '<p>b</p>');
+  await expect(dialog(page, 'B')).toBeVisible();
+  await expect(dialog(page, 'A')).toBeHidden();
+  await bar(page).getByRole('button', { name: 'A', exact: true }).click();
+  await expect(dialog(page, 'A')).toBeVisible();
+  await expect(dialog(page, 'B')).toBeHidden();
+  await expect(bar(page).getByRole('button', { name: 'B', exact: true })).toBeVisible();
+});
+
+test('maximize fills the viewport above the bar and comes back maximized after minimize', async ({ page }) => {
+  await openWindow(page, 'A');
+  const viewport = { width: await page.evaluate(() => document.documentElement.clientWidth) };
+  await dialog(page, 'A').getByRole('button', { name: 'Maximize' }).click();
+  await expect(dialog(page, 'A').getByRole('button', { name: 'Restore size' })).toBeVisible();
+  let box = (await dialog(page, 'A').boundingBox())!;
+  expect(box.width).toBeGreaterThan(viewport.width - 2);
+  expect(box.y).toBeLessThan(1);
+  await dialog(page, 'A').getByRole('button', { name: 'Minimize' }).click();
+  await bar(page).getByRole('button', { name: 'A', exact: true }).click();
+  await expect(dialog(page, 'A').getByRole('button', { name: 'Restore size' })).toBeVisible();
+  await dialog(page, 'A').getByRole('button', { name: 'Restore size' }).click();
+  box = (await dialog(page, 'A').boundingBox())!;
+  expect(box.width).toBeLessThan(viewport.width - 2);
+});
+
+test('Esc inside the window minimizes it and moves focus to its bar entry', async ({ page }) => {
+  await openWindow(page, 'A', '<input aria-label="Field">');
+  await content(page).getByLabel('Field').focus();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page, 'A')).toBeHidden();
+  await expect(bar(page).getByRole('button', { name: 'A', exact: true })).toBeFocused();
+});
+
+test('opening moves focus into the window', async ({ page }) => {
+  await openWindow(page, 'A', '<input aria-label="Field">');
+  await expect(content(page).getByLabel('Field')).toBeFocused();
+});
+
+test('a guard blocks ✕ and a close request from the content', async ({ page }) => {
+  await openWindow(page, 'A', '<button id="done">Done</button>');
+  await page.evaluate(() => {
+    const win = (window as any).wins.A;
+    (window as any).unguard = win.onBeforeClose(() => false);
+    const done = win.element.querySelector('#done');
+    done.addEventListener('click', () =>
+      done.dispatchEvent(new CustomEvent('modal-dock:close-request', { bubbles: true, composed: true }))
+    );
+  });
+  await dialog(page, 'A').getByRole('button', { name: 'Close' }).click();
+  await expect(dialog(page, 'A')).toBeVisible();
+  await content(page).getByRole('button', { name: 'Done' }).click();
+  await expect(dialog(page, 'A')).toBeVisible();
+  await page.evaluate(() => (window as any).unguard());
+  await content(page).getByRole('button', { name: 'Done' }).click();
+  await expect(dialog(page, 'A')).toHaveCount(0);
+  // Light-DOM children only (Playwright's CSS locators would also count the shadow root).
+  expect(await page.evaluate(() => document.querySelector('modal-dock')!.children.length)).toBe(0);
+});
+
+test('closing from the bar closes a minimized window', async ({ page }) => {
+  await openWindow(page, 'A');
+  await openWindow(page, 'B');
+  await bar(page).getByRole('button', { name: 'Close A' }).click();
+  await expect(bar(page).getByRole('button', { name: 'A', exact: true })).toHaveCount(0);
+  await expect(dialog(page, 'B')).toBeVisible();
+});
+
+test('closing returns focus to what was focused before opening', async ({ page }) => {
+  const help = page.getByRole('button', { name: 'How it works' });
+  await help.focus();
+  await openWindow(page, 'A', '<input aria-label="Field">');
+  await dialog(page, 'A').getByRole('button', { name: 'Close' }).click();
+  await expect(help).toBeFocused();
+});
+
+test('titles render as text, not HTML', async ({ page }) => {
+  await openWindow(page, '<b>x</b>');
+  await expect(dialog(page, '<b>x</b>')).toBeVisible();
+  expect(await page.locator('modal-dock b').count()).toBe(0);
+});
+
+test('a long title is cut off in the bar and its tooltip has title and owner', async ({ page }) => {
+  const long = 'A very long window title that keeps going and going well past any bar width';
+  await openWindow(page, long, '', 'js-mfe');
+  await dialog(page, long).getByRole('button', { name: 'Minimize' }).click();
+  const item = bar(page).getByRole('button', { name: long, exact: true });
+  await expect(item).toHaveAttribute('title', `${long} (js-mfe)`);
+  const clipped = await item.evaluate((el) => {
+    const label = el.querySelector('span') ?? el;
+    return label.scrollWidth > label.clientWidth;
+  });
+  expect(clipped).toBe(true);
+});
+
+test('content scroll position survives minimize and restore', async ({ page }) => {
+  await openWindow(page, 'A', '<div style="height:3000px">tall</div>');
+  const body = page.locator('modal-dock > [data-modal-dock-window]');
+  await body.evaluate((el) => (el.scrollTop = 500));
+  const before = await body.evaluate((el) => el.scrollTop);
+  expect(before).toBeGreaterThan(0);
+  await dialog(page, 'A').getByRole('button', { name: 'Minimize' }).click();
+  await bar(page).getByRole('button', { name: 'A', exact: true }).click();
+  const after = await body.evaluate((el) => el.scrollTop);
+  expect(after).toBe(before);
+});
+
+test('the change event and windows list follow every change', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const dock = document.querySelector('modal-dock') as any;
+    let changes = 0;
+    dock.addEventListener('change', () => changes++);
+    const win = dock.open({ title: 'A', owner: 'o' });
+    win.setTitle('A2');
+    win.setMaximized(true);
+    win.minimize();
+    return { changes, windows: dock.windows.map((w: any) => [w.title, w.owner, w.state, w.maximized]), attr: dock.hasAttribute('bar-visible') };
+  });
+  expect(result.changes).toBe(4);
+  expect(result.windows).toEqual([['A2', 'o', 'minimized', true]]);
+  expect(result.attr).toBe(true);
+});

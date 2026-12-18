@@ -113,8 +113,7 @@ test('closing a minimized window with a guard restores it first', async () => {
 
 test('closing a minimized window without guards does not restore it', async () => {
   const states = [];
-  let m;
-  m = new WindowManager(() => m.windows.forEach((w) => w.id === 'w1' && states.push(w.state)));
+  const m = new WindowManager(() => m.windows.forEach((w) => w.id === 'w1' && states.push(w.state)));
   const a = m.add({ title: 'A' });
   const b = m.add({ title: 'B' });
   states.length = 0;
