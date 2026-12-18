@@ -172,3 +172,28 @@ test('the change event and windows list follow every change', async ({ page }) =
   expect(result.windows).toEqual([['A2', 'o', 'minimized', true]]);
   expect(result.attr).toBe(true);
 });
+
+// The tests below need the MFE dev servers: `npm run serve:all`.
+test.describe('js-mfe', () => {
+  test('opens a review window that outlives its page', async ({ page }) => {
+    await page.goto('/CASE-2026-1082');
+    await page.locator('js-mfe').getByRole('button', { name: 'Open review' }).click();
+    await expect(dialog(page, 'Review CASE-2026-1082')).toBeVisible();
+    await expect(content(page).getByLabel('Notes')).toBeVisible();
+    await page.getByRole('link', { name: /^All / }).click();
+    await expect(page.locator('js-mfe')).toHaveCount(0);
+    await expect(dialog(page, 'Review CASE-2026-1082')).toBeVisible();
+    await expect(content(page).getByLabel('Notes')).toBeVisible();
+  });
+
+  test('guards unsaved notes and closes from its Done button', async ({ page }) => {
+    await page.goto('/CASE-2026-1082');
+    await page.locator('js-mfe').getByRole('button', { name: 'Open review' }).click();
+    await content(page).getByLabel('Notes').fill('half-written');
+    page.once('dialog', (d) => d.dismiss());
+    await dialog(page, 'Review CASE-2026-1082').getByRole('button', { name: 'Close' }).click();
+    await expect(dialog(page, 'Review CASE-2026-1082')).toBeVisible();
+    await content(page).getByRole('button', { name: 'Done' }).click();
+    await expect(dialog(page, 'Review CASE-2026-1082')).toHaveCount(0);
+  });
+});

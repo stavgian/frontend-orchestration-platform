@@ -59,6 +59,7 @@ const standalonePages = [
 ];
 
 run('npx', ['nx', 'build', 'mfe-communication']);
+run('npx', ['nx', 'build', 'modal-dock']);
 run('npx', ['nx', 'build', 'portal', '--configuration', 'production', '--base-href', baseHref]);
 run('node', ['mfes/angular-mfe/build.mjs']);
 run('node', ['mfes/react-mfe/build.mjs']);

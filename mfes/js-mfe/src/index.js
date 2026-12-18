@@ -1,6 +1,7 @@
 // Compliance: a plain-JavaScript native Web Component.
 // The only thing this app shares with the others: the published message library.
 import { connect } from "@stavgian/mfe-communication";
+import { open, requestClose } from "@stavgian/modal-dock";
 
 // Fictional checks, keyed by the context id the shell announces.
 const INITIAL = {
@@ -24,6 +25,7 @@ const STYLES = `
   .review { color: #a16207; font-weight: 600; }
   button { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 9999px; cursor: pointer; border: 0; color: #fff; background: #c2410c; }
   button:focus-visible { outline: 2px solid #0495d4; outline-offset: 3px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .empty { margin: 0; padding: 18px 12px; text-align: center; color: var(--text-secondary, #5a6578); font-size: 14px; border-radius: 8px; border: 2px dashed var(--border, #e5e7eb); }
 `;
 
@@ -83,11 +85,45 @@ class JsMfe extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${STYLES}</style>` + (id
       ? `<p class="ctx">Context <code>${escapeHtml(id)}</code> · ${rows.length} checks</p>
          <ul>${rows.map((r) => `<li><span>${escapeHtml(r.check)}</span><span class="${r.result === "pass" ? "pass" : "review"}">${r.result === "pass" ? "pass" : "needs review"}</span></li>`).join("")}</ul>
-         <button id="run">Run periodic check</button>`
+         <div class="actions"><button id="run">Run periodic check</button><button id="review">Open review</button></div>`
       : `<p class="empty">Waiting for a context from the portal…</p>`);
     this.shadowRoot.querySelector("#run")?.addEventListener("click", () =>
       this.runCheck(id, "Periodic review", "pass"));
+    this.shadowRoot.querySelector("#review")?.addEventListener("click", () => openReview(id));
   }
+}
+
+// A review window lives in the portal's <modal-dock>, not in this element's shadow root,
+// so it stays open after the portal unloads this app's page.
+function openReview(contextId) {
+  const win = open({ title: `Review ${contextId}`, owner: "js-mfe" });
+  let dirty = false;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    .js-mfe-review { display: grid; gap: 10px; font: 15px/1.5 var(--font-sans, Inter, system-ui, sans-serif); }
+    .js-mfe-review textarea { font: inherit; min-height: 140px; padding: 8px; border-radius: 8px; border: 1px solid var(--border, #e5e7eb); }
+    .js-mfe-review button { justify-self: end; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 9999px; cursor: pointer; border: 0; color: #fff; background: #c2410c; }
+  `;
+  const form = document.createElement("div");
+  form.className = "js-mfe-review";
+  const label = document.createElement("label");
+  label.textContent = "Notes";
+  label.htmlFor = `js-mfe-notes-${win.id}`;
+  const notes = document.createElement("textarea");
+  notes.id = label.htmlFor;
+  notes.addEventListener("input", () => (dirty = true));
+  const done = document.createElement("button");
+  done.type = "button";
+  done.textContent = "Done";
+  done.addEventListener("click", () => {
+    dirty = false; // the notes are "saved": don't ask about discarding them
+    requestClose(done);
+  });
+  form.append(label, notes, done);
+  win.element.append(style, form);
+
+  win.onBeforeClose(() => !dirty || confirm("Discard your notes?"));
 }
 
 if (!customElements.get("js-mfe")) {

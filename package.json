@@ -23,7 +23,7 @@
     "build:vue-mfe": "npm run build -w vue-mfe",
     "build:svelte-mfe": "npm run build -w svelte-mfe",
     "build:lit-mfe": "npm run build -w lit-mfe",
-    "serve:all": "node scripts/check-ports.mjs && npm run build:mfe-communication && concurrently -k -n ANG,REACT,JS,VUE,SVELTE,LIT,PORTAL -c cyan,magenta,yellow,blue,red,white,green \"npm:serve:angular-mfe\" \"npm:serve:react-mfe\" \"npm:serve:js-mfe\" \"npm:serve:vue-mfe\" \"npm:serve:svelte-mfe\" \"npm:serve:lit-mfe\" \"NX_DAEMON=false npm run serve:portal\"",
+    "serve:all": "node scripts/check-ports.mjs && npm run build:mfe-communication && npm run build:modal-dock && concurrently -k -n ANG,REACT,JS,VUE,SVELTE,LIT,PORTAL -c cyan,magenta,yellow,blue,red,white,green \"npm:serve:angular-mfe\" \"npm:serve:react-mfe\" \"npm:serve:js-mfe\" \"npm:serve:vue-mfe\" \"npm:serve:svelte-mfe\" \"npm:serve:lit-mfe\" \"NX_DAEMON=false npm run serve:portal\"",
     "serve:portal": "nx serve portal",
     "serve:angular-mfe": "npm run serve -w angular-mfe",
     "serve:react-mfe": "npm run serve -w react-mfe",
