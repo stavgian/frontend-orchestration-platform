@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@stavgian/mfe-communication": "^2.0.0",
+    "@stavgian/modal-dock": "^0.1.0",
     "svelte": "^5.58.0"
   },
   "devDependencies": {

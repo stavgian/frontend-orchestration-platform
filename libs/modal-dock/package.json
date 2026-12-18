@@ -1,0 +1,49 @@
+{
+  "name": "@stavgian/modal-dock",
+  "version": "0.1.0",
+  "description": "Floating windows with a minimize dock, for any app or micro-frontend on one page. No dependencies.",
+  "keywords": [
+    "microfrontends",
+    "micro-frontends",
+    "modal",
+    "window-manager",
+    "dock",
+    "web-components",
+    "custom-elements",
+    "framework-agnostic",
+    "typescript"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stavgian/frontend-orchestration-platform.git",
+    "directory": "libs/modal-dock"
+  },
+  "homepage": "https://github.com/stavgian/frontend-orchestration-platform/tree/main/libs/modal-dock#readme",
+  "bugs": "https://github.com/stavgian/frontend-orchestration-platform/issues",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.lib.json",
+    "test": "node --test \"test/*.test.js\"",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "typescript": "~5.4.5"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

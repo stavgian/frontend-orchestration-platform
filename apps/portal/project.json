@@ -65,6 +65,7 @@
       "defaultConfiguration": "development",
       "continuous": true,
       "options": {
+        "host": "127.0.0.1",
         "prebundle": {
           "exclude": ["@stavgian/mfe-communication"]
         }
