@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 
 // The only thing this app shares with the others: the published message library.
@@ -44,6 +44,14 @@ const SAMPLE_UPLOADS: Doc[] = [
 // the page, and publishing needs a live connection.
 let bus: Connection | null = null;
 let holders = 0;
+// Documents added during this session, per context id, kept outside the page: a window can
+// save while the page is away. Replaced (never mutated) so React sees each change.
+let added: Record<string, Doc[]> = {};
+const watchers = new Set<() => void>();
+const watchAdded = (onChange: () => void) => {
+  watchers.add(onChange);
+  return () => void watchers.delete(onChange);
+};
 function holdBus(): Connection {
   if (holders++ === 0) {
     bus = connect({
@@ -51,6 +59,11 @@ function holdBus(): Connection {
       name: 'Documents',
       version: '1.0.0',
       meta: { framework: `React ${React.version}`, element: 'React root in a custom element' },
+    });
+    // Every new document, from a page or a window, lands in the list the same way.
+    bus.subscribe('document:uploaded', ({ payload: { contextId, name, kind } }) => {
+      added = { ...added, [contextId]: [...(added[contextId] ?? []), { name, kind }] };
+      watchers.forEach((notify) => notify());
     });
   }
   return bus as Connection;
@@ -67,8 +80,7 @@ const publishDocument = (contextId: string, doc: Doc) =>
 
 const App: React.FC = () => {
   const [ctx, setCtx] = useState<Context | null>(null);
-  // Local state: documents added during this session, per context id.
-  const [added, setAdded] = useState<Record<string, Doc[]>>({});
+  const addedNow = useSyncExternalStore(watchAdded, () => added);
 
   useEffect(() => {
     const connection = holdBus();
@@ -76,10 +88,6 @@ const App: React.FC = () => {
     const offs = [
       // Follow the portal's active context; ask once in case it was announced before this app loaded.
       connection.subscribe('context:changed', ({ payload }) => setCtx(payload)),
-      // Every new document, from this page or a window, lands in the list the same way.
-      connection.subscribe('document:uploaded', ({ payload: { contextId, name, kind } }) =>
-        setAdded((all) => ({ ...all, [contextId]: [...(all[contextId] ?? []), { name, kind }] }))
-      ),
     ];
     connection.request('context:get', undefined, { to: 'portal' }).then((c) => mounted && c && setCtx(c), () => undefined);
     // The connection may live on in an open window: drop only this page's listeners.
@@ -92,7 +100,7 @@ const App: React.FC = () => {
 
   if (!ctx) return <p style={styles.empty}>Waiting for a context from the portal…</p>;
 
-  const mine = added[ctx.contextId] ?? [];
+  const mine = addedNow[ctx.contextId] ?? [];
   const docs = [...(INITIAL[ctx.contextId] ?? []), ...mine];
 
   // An event: whoever cares (this page, compliance, risk, client relations) reacts.

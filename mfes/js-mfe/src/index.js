@@ -33,6 +33,11 @@ const STYLES = `
 // the page, and publishing needs a live connection.
 let bus = null;
 let holders = 0;
+// Checks per context id, kept outside the page: a window can save while the page is away.
+const checks = {};
+const listOf = (contextId) => (checks[contextId] ??= [...(INITIAL[contextId] ?? [])]);
+// Mounted pages, re-rendered when a check lands.
+const pages = new Set();
 function holdBus() {
   if (holders++ === 0) {
     bus = connect({
@@ -40,6 +45,11 @@ function holdBus() {
       name: "Compliance",
       version: "1.0.0",
       meta: { framework: "Plain JavaScript", element: "Native Web Component" },
+    });
+    // Every check, from a page or a review window, lands in the list the same way.
+    bus.subscribe("compliance:check:completed", ({ payload: c }) => {
+      listOf(c.contextId).push({ check: c.check, result: c.result });
+      pages.forEach((page) => page.render());
     });
   }
   return bus;
@@ -60,8 +70,6 @@ class JsMfe extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this.ctx = null;
-    // Local state: checks per context id.
-    this.checks = {};
     this.unsubscribe = [];
   }
 
@@ -73,17 +81,14 @@ class JsMfe extends HTMLElement {
       // Someone uploaded a document: screen it, then tell everyone the outcome.
       bus.subscribe("document:uploaded", ({ payload: doc }) =>
         publishCheck(doc.contextId, `Document screening: ${doc.name}`, doc.kind === "evidence" ? "review" : "pass")),
-      // Every check, from this page or a review window, lands in the list the same way.
-      bus.subscribe("compliance:check:completed", ({ payload: c }) => {
-        this.list(c.contextId).push({ check: c.check, result: c.result });
-        this.render();
-      }),
     ];
     bus.request("context:get", undefined, { to: "portal" }).then((c) => c && this.isConnected && this.setContext(c), () => undefined);
+    pages.add(this);
     this.render();
   }
 
   disconnectedCallback() {
+    pages.delete(this);
     // The connection may live on in an open window: drop only this page's listeners.
     this.unsubscribe.forEach((off) => off());
     this.unsubscribe = [];
@@ -95,13 +100,9 @@ class JsMfe extends HTMLElement {
     this.render();
   }
 
-  list(contextId) {
-    return this.checks[contextId] ?? (this.checks[contextId] = [...(INITIAL[contextId] ?? [])]);
-  }
-
   render() {
     const id = this.ctx?.contextId;
-    const rows = id ? this.list(id) : [];
+    const rows = id ? listOf(id) : [];
     this.shadowRoot.innerHTML = `<style>${STYLES}</style>` + (id
       ? `<p class="ctx">Context <code>${escapeHtml(id)}</code> · ${rows.length} checks</p>
          <ul>${rows.map((r) => `<li><span>${escapeHtml(r.check)}</span><span class="${r.result === "pass" ? "pass" : "review"}">${r.result === "pass" ? "pass" : "needs review"}</span></li>`).join("")}</ul>

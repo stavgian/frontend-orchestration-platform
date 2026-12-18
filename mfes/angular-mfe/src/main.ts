@@ -49,6 +49,8 @@ const OVERVIEW: Record<string, { stage: string; next: string; due: string; tasks
 // the page, and publishing needs a live connection.
 let bus: Connection | undefined;
 let holders = 0;
+// Saved advice per context id, kept outside the page: a window can save while the page is away.
+const advices = signal<Record<string, string>>({});
 function holdBus(): Connection {
   if (holders++ === 0) {
     bus = connect({
@@ -58,6 +60,8 @@ function holdBus(): Connection {
       // Read at runtime, so the shell shows the version this bundle really ships.
       meta: { framework: `Angular ${VERSION.full}`, element: 'Angular Elements' },
     });
+    // Advice from a window lands here, whether or not the page is open.
+    bus.subscribe('legal:advice:saved', ({ payload: p }) => advices.update((m) => ({ ...m, [p.contextId]: p.advice })));
   }
   return bus as Connection;
 }
@@ -142,8 +146,7 @@ class AngularMfeComponent implements OnInit, OnDestroy {
   readonly overview = computed(() => OVERVIEW[this.ctx()?.contextId ?? '']);
   readonly compliance = computed(() => this.checks()[this.ctx()?.contextId ?? '']);
   readonly risk = computed(() => this.risks()[this.ctx()?.contextId ?? '']);
-  private readonly advices = signal<Record<string, string>>({});
-  readonly advice = computed(() => this.advices()[this.ctx()?.contextId ?? '']);
+  readonly advice = computed(() => advices()[this.ctx()?.contextId ?? '']);
   private readonly contacts = signal<Record<string, string>>({});
   readonly contact = computed(() => this.contacts()[this.ctx()?.contextId ?? '']);
 
@@ -163,8 +166,6 @@ class AngularMfeComponent implements OnInit, OnDestroy {
       bus.subscribe('risk:assessment:updated', ({ payload: p }) =>
         this.risks.update((m) => ({ ...m, [p.contextId]: { score: p.score, level: p.level } }))
       ),
-      // Advice from this page's windows lands here the same way.
-      bus.subscribe('legal:advice:saved', ({ payload: p }) => this.advices.update((m) => ({ ...m, [p.contextId]: p.advice }))),
       // Client Relations logs a call: Legal shows the latest one.
       bus.subscribe('client:contact:logged', ({ payload: p }) => this.contacts.update((m) => ({ ...m, [p.contextId]: p.summary }))),
     ];

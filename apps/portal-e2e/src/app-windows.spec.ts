@@ -12,6 +12,8 @@ type AppRow = {
   invalid: (c: Locator) => Promise<void>;
   toast: string;
   reaction: { tag: string; text: string };
+  /** What the app's own page shows for the saved change. */
+  own: string;
 };
 
 const CASE = 'CASE-2026-1082';
@@ -31,6 +33,7 @@ const APPS: AppRow[] = [
     },
     toast: 'Manual review: needs review',
     reaction: { tag: 'angular-mfe', text: 'Manual review: review' },
+    own: 'Manual review',
   },
   {
     tag: 'react-mfe',
@@ -46,6 +49,7 @@ const APPS: AppRow[] = [
     },
     toast: 'Added "Site photos.zip"',
     reaction: { tag: 'js-mfe', text: 'Document screening: Site photos.zip' },
+    own: 'Site photos.zip',
   },
   {
     tag: 'vue-mfe',
@@ -62,6 +66,7 @@ const APPS: AppRow[] = [
     },
     toast: 'Logged 2 h, 11.5 h billed in total',
     reaction: { tag: 'svelte-mfe', text: 'Invoice draft updated: 11.5 h' },
+    own: '11.5 h billed',
   },
   {
     tag: 'lit-mfe',
@@ -78,6 +83,7 @@ const APPS: AppRow[] = [
     },
     toast: 'Risk score is now 75 (high)',
     reaction: { tag: 'angular-mfe', text: 'High (75)' },
+    own: 'Counterparty insolvency filing',
   },
   {
     tag: 'angular-mfe',
@@ -92,6 +98,7 @@ const APPS: AppRow[] = [
     },
     toast: 'Advice saved for the client',
     reaction: { tag: 'svelte-mfe', text: 'Legal advice ready to share' },
+    own: 'Accept mediation; cap exposure at €40k',
   },
   {
     tag: 'svelte-mfe',
@@ -106,6 +113,7 @@ const APPS: AppRow[] = [
     },
     toast: 'Client call logged: Client agrees to mediation date',
     reaction: { tag: 'angular-mfe', text: 'Client agrees to mediation date' },
+    own: 'Call: Client agrees to mediation date',
   },
 ];
 
@@ -130,6 +138,17 @@ for (const row of APPS) {
       await content(page).getByRole('button', { name: 'Save' }).click();
       await expect(dialog(page, row)).toHaveCount(0);
       await expect(page.getByText(row.toast).first()).toBeVisible();
+    });
+
+    test('a save made while its page is away shows when the user returns', async ({ page }) => {
+      await openFrom(page, row);
+      await row.fill(content(page));
+      await page.getByRole('link', { name: /^All / }).click();
+      await expect(page.locator(row.tag)).toHaveCount(0);
+      await content(page).getByRole('button', { name: 'Save' }).click();
+      await expect(dialog(page, row)).toHaveCount(0);
+      await page.getByRole('link', { name: `Open case ${CASE}` }).click();
+      await expect(page.locator(row.tag)).toContainText(row.own);
     });
 
     test('saving updates the apps that listen', async ({ page }) => {

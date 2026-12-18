@@ -1,8 +1,26 @@
 // What the page (<svelte-mfe>) and its windows (<svelte-mfe-call>) share.
 import { connect } from '@stavgian/mfe-communication';
 import { open } from '@stavgian/modal-dock';
+import { writable } from 'svelte/store';
 
 /* global __SVELTE_VERSION__ */
+
+// Fictional history, keyed by the context id the shell announces.
+const INITIAL = {
+  'CASE-2026-1082': [{ when: '2026-11-02', text: 'Call with client: delivery dispute update' }],
+  'CASE-2026-1083': [{ when: '2026-11-09', text: 'Email to client: brief timeline' }, { when: '2026-11-12', text: 'Client approved settlement range' }],
+  'CASE-2026-1084': [{ when: '2026-11-05', text: 'Kick-off meeting with buyer' }],
+  'CASE-2026-1085': [{ when: '2026-11-03', text: 'Client sent screenshots of the infringing listings' }],
+  'CASE-2026-1086': [{ when: '2026-11-10', text: 'Call with client: authority deadline explained' }],
+};
+
+// History per context id, kept outside the page: a window can log a call while the page is away.
+export const history = writable(structuredClone(INITIAL));
+export const log = (contextId, text) =>
+  history.update((all) => ({
+    ...all,
+    [contextId]: [...(all[contextId] ?? []), { when: new Date().toISOString().slice(0, 10), text }],
+  }));
 
 // One connection for this app, held by its page and by each open window: windows outlive
 // the page, and publishing needs a live connection.
@@ -17,6 +35,8 @@ export function holdBus() {
       version: '1.0.0',
       meta: { framework: `Svelte ${__SVELTE_VERSION__}`, element: 'Svelte custom element' },
     });
+    // Calls logged in a window land in the history, whether or not the page is open.
+    bus.subscribe('client:contact:logged', ({ payload: p }) => log(p.contextId, `Call: ${p.summary}`));
   }
   return bus;
 }

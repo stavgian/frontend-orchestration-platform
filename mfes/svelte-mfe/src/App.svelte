@@ -4,26 +4,10 @@
   // Client Relations: communication history for the active context.
   // The only thing this app shares with the others: the published message library.
   import { onDestroy } from 'svelte';
-  import { holdBus, releaseBus, openLogCall } from './shared.js';
-
-  // Fictional history, keyed by the context id the shell announces.
-  const INITIAL = {
-    'CASE-2026-1082': [{ when: '2026-11-02', text: 'Call with client: delivery dispute update' }],
-    'CASE-2026-1083': [{ when: '2026-11-09', text: 'Email to client: brief timeline' }, { when: '2026-11-12', text: 'Client approved settlement range' }],
-    'CASE-2026-1084': [{ when: '2026-11-05', text: 'Kick-off meeting with buyer' }],
-    'CASE-2026-1085': [{ when: '2026-11-03', text: 'Client sent screenshots of the infringing listings' }],
-    'CASE-2026-1086': [{ when: '2026-11-10', text: 'Call with client: authority deadline explained' }],
-  };
+  import { holdBus, releaseBus, openLogCall, history, log } from './shared.js';
 
   let ctx = $state(null);
-  // Local state: history per context id.
-  let history = $state({});
-  const rows = $derived(ctx ? (history[ctx.contextId] ?? INITIAL[ctx.contextId] ?? []) : []);
-
-  const log = (contextId, text) => {
-    history[contextId] ??= [...(INITIAL[contextId] ?? [])];
-    history[contextId].push({ when: new Date().toISOString().slice(0, 10), text });
-  };
+  const rows = $derived(ctx ? ($history[ctx.contextId] ?? []) : []);
 
   const bus = holdBus();
   let alive = true;
@@ -34,8 +18,6 @@
     bus.subscribe('document:uploaded', ({ payload: p }) => log(p.contextId, `Client to be informed: "${p.name}" was added`)),
     bus.subscribe('billing:updated', ({ payload: p }) => log(p.contextId, `Invoice draft updated: ${p.totalHours} h, €${p.amount}`)),
     bus.subscribe('legal:advice:saved', ({ payload: p }) => log(p.contextId, 'Legal advice ready to share')),
-    // Calls logged in this app's windows land here the same way.
-    bus.subscribe('client:contact:logged', ({ payload: p }) => log(p.contextId, `Call: ${p.summary}`)),
   ];
   bus.request('context:get', undefined, { to: 'portal' }).then((c) => alive && c && (ctx = c), () => {});
   // The connection may live on in an open window: drop only this page's listeners.

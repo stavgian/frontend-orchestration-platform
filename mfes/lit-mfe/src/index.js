@@ -13,6 +13,13 @@ const levelOf = (score) => (score < 40 ? 'Low' : score < 60 ? 'Medium' : 'High')
 // the page, and publishing needs a live connection.
 let bus = null;
 let holders = 0;
+// Score and the reasons it moved, per context id, kept outside the page: a window can
+// reassess while the page is away, and the next recalculation must start from that score.
+const scores = {};
+const reasons = {};
+const scoreOf = (id) => scores[id] ?? BASE[id] ?? 50;
+// Mounted pages, re-rendered when a score lands.
+const pages = new Set();
 function holdBus() {
   if (holders++ === 0) {
     bus = connect({
@@ -20,6 +27,12 @@ function holdBus() {
       name: 'Risk',
       version: '1.0.0',
       meta: { framework: `Lit ${globalThis.litHtmlVersions?.at(-1) ?? ''}`.trim(), element: 'LitElement' },
+    });
+    // Every new score, from a recalculation or a reassessment window, lands here the same way.
+    bus.subscribe('risk:assessment:updated', ({ payload: p }) => {
+      scores[p.contextId] = p.score;
+      if (p.reason) reasons[p.contextId] = [p.reason, ...(reasons[p.contextId] ?? [])].slice(0, 4);
+      pages.forEach((page) => page.requestUpdate());
     });
   }
   return bus;
@@ -35,7 +48,7 @@ const publishScore = (contextId, score, reason) =>
   bus.publish('risk:assessment:updated', { contextId, score, level: levelOf(score), reason, text: `Risk score is now ${score} (${levelOf(score).toLowerCase()})` });
 
 class LitMfe extends LitElement {
-  static properties = { ctx: { state: true }, scores: { state: true }, reasons: { state: true } };
+  static properties = { ctx: { state: true } };
   static styles = css`
     :host { display: block; font: 15px/1.5 var(--font-sans, Inter, system-ui, sans-serif); color: var(--text, #171a20); }
     .ctx { margin: 0 0 10px; font-size: 13px; color: var(--text-secondary, #5a6578); }
@@ -53,13 +66,7 @@ class LitMfe extends LitElement {
     super();
     this.ctx = null;
     // Local state per context id: current score and why it moved.
-    this.scores = {};
-    this.reasons = {};
     this.offs = [];
-  }
-
-  scoreOf(id) {
-    return this.scores[id] ?? BASE[id] ?? 50;
   }
 
   connectedCallback() {
@@ -73,19 +80,16 @@ class LitMfe extends LitElement {
         this.adjust(p.contextId, p.kind === 'evidence' ? 4 : 1, `Document added: ${p.name}`)),
       bus.subscribe('billing:updated', ({ payload: p }) =>
         this.adjust(p.contextId, 1, `Time billed: ${p.hours} h`)),
-      // Every new score, from a recalculation or a reassessment window, lands here the same way.
-      bus.subscribe('risk:assessment:updated', ({ payload: p }) => {
-        this.scores = { ...this.scores, [p.contextId]: p.score };
-        if (p.reason) this.reasons = { ...this.reasons, [p.contextId]: [p.reason, ...(this.reasons[p.contextId] ?? [])].slice(0, 4) };
-      }),
       // Anyone may ask for the current score (Legal does).
-      bus.respond('risk:get-score', ({ contextId }) => ({ score: this.scoreOf(contextId), level: levelOf(this.scoreOf(contextId)) })),
+      bus.respond('risk:get-score', ({ contextId }) => ({ score: scoreOf(contextId), level: levelOf(scoreOf(contextId)) })),
     ];
+    pages.add(this);
     bus.request('context:get', undefined, { to: 'portal' }).then((c) => this.isConnected && c && (this.ctx = c), () => {});
   }
 
   disconnectedCallback() {
     // The connection may live on in an open window: drop only this page's listeners.
+    pages.delete(this);
     this.offs.forEach((off) => off());
     this.offs = [];
     releaseBus();
@@ -93,18 +97,18 @@ class LitMfe extends LitElement {
   }
 
   adjust(contextId, delta, reason) {
-    publishScore(contextId, Math.min(100, this.scoreOf(contextId) + delta), reason);
+    publishScore(contextId, Math.min(100, scoreOf(contextId) + delta), reason);
   }
 
   render() {
     if (!this.ctx) return html`<p class="empty">Waiting for a context from the portal…</p>`;
     const id = this.ctx.contextId;
-    const score = this.scoreOf(id);
+    const score = scoreOf(id);
     return html`
       <p class="ctx">Context <code>${id}</code></p>
       <div class="score"><strong>${score}</strong><span>${levelOf(score)} risk</span></div>
       <div class="bar"><div class="fill" style="width:${score}%"></div></div>
-      <ul>${(this.reasons[id] ?? ['Baseline assessment']).map((r) => html`<li>${r}</li>`)}</ul>
+      <ul>${(reasons[id] ?? ['Baseline assessment']).map((r) => html`<li>${r}</li>`)}</ul>
       <button @click=${() => openReassess(id)}>Reassess</button>
     `;
   }
