@@ -23,13 +23,29 @@ export default defineConfig({
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
   },
-  /* Run your local dev server before starting the tests */
-  webServer: {
-    command: 'npx nx serve portal',
-    url: 'http://localhost:4200',
+  /* CI runs the tests three times as long in three browsers: give a slow runner a retry. */
+  retries: process.env.CI ? 1 : 0,
+  /*
+   * The portal and the six MFE servers the tests need. Locally the ones already running
+   * (`npm run serve:all`) are reused; CI starts them. The libraries are built by `npm ci`.
+   */
+  webServer: [
+    // [name, command, a URL that answers once it is ready]
+    ['portal', 'npm run serve:portal', 'http://127.0.0.1:4200'],
+    ['angular-mfe', 'npm run serve:angular-mfe', 'http://127.0.0.1:4301/remoteEntry.js'],
+    ['react-mfe', 'npm run serve:react-mfe', 'http://127.0.0.1:4302/react-mfe.js'],
+    ['js-mfe', 'npm run serve:js-mfe', 'http://127.0.0.1:4303/js-mfe.js'],
+    ['vue-mfe', 'npm run serve:vue-mfe', 'http://127.0.0.1:4304/vue-mfe.js'],
+    ['svelte-mfe', 'npm run serve:svelte-mfe', 'http://127.0.0.1:4305/svelte-mfe.js'],
+    ['lit-mfe', 'npm run serve:lit-mfe', 'http://127.0.0.1:4306/lit-mfe.js'],
+  ].map(([name, command, url]) => ({
+    name,
+    command,
+    url,
     reuseExistingServer: !process.env.CI,
+    timeout: 240_000,
     cwd: workspaceRoot,
-  },
+  })),
   projects: [
     {
       name: 'chromium',
