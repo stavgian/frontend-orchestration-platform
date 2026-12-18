@@ -54,7 +54,20 @@ win.onClose(() => {/* unmount your content */});
 | `onBeforeClose(fn)` | Return or resolve `false` to keep the window open. A handler that throws also keeps it open. Returns an unsubscribe function. |
 | `onClose(fn)` | Runs before `element` is removed. Unmount your content here. Returns an unsubscribe function. |
 
-The user has the same controls: minimize, maximize and close in the window header, Esc to minimize, and restore or close from the bar.
+The user has the same controls: minimize, maximize and close in the window header, Esc to minimize, and restore or close from the bar. Opening and minimizing animate briefly, except for users who ask for reduced motion.
+
+## Showing where a window comes from
+
+Pass the opening app's id as `owner`. The host decides how an owner looks, so apps never hardcode their own branding:
+
+```ts
+dock.describeOwner = (owner) => {
+  const app = registry.find((a) => a.id === owner);
+  return app && { name: app.name, initials: app.initials, color: app.color };
+};
+```
+
+The window header shows the owner's initials badge, filled with its color, a 3px top edge in the same color, and the name under the title. The bar entry shows the colored initials, with the name in its tooltip. Screen readers hear the title followed by the owner's name. Without `describeOwner`, or for an owner it doesn't know, the raw `owner` text is shown in a neutral color. Colors CSS doesn't accept are ignored. Setting `describeOwner` re-renders windows that are already open.
 
 ## Closing from inside the content
 
@@ -130,7 +143,7 @@ body:has(modal-dock[bar-visible]) { padding-bottom: 44px; }
 
 ## Styling
 
-Window content lives in the light DOM, as a child of `<modal-dock>`, so your page's styles reach it. Content inside your own shadow root keeps its own styles. The frame and the bar can be themed:
+Window content lives in the light DOM, as a child of `<modal-dock>`, so your page's styles reach it. Content inside your own shadow root keeps its own styles. The dock inherits the page's font and `color-scheme`. The frame and the bar can be themed:
 
 | Custom property | Default |
 |---|---|
@@ -139,9 +152,10 @@ Window content lives in the light DOM, as a child of `<modal-dock>`, so your pag
 | `--modal-dock-bar-height` | `44px` |
 | `--modal-dock-bg`, `--modal-dock-fg` | `Canvas`, `CanvasText` |
 | `--modal-dock-border`, `--modal-dock-accent` | a faint `CanvasText`, `#0495d4` |
-| `--modal-dock-radius`, `--modal-dock-font` | `12px`, `14px/1.4 system-ui` |
+| `--modal-dock-radius`, `--modal-dock-font` | `12px`, `inherit` |
+| `--modal-dock-owner-fallback` | `#5a6578`, for owners with no color |
 
-Parts: `frame`, `header`, `title`, `button`, `bar`, `bar-item`, e.g. `modal-dock::part(header) { background: #f4f6f8; }`.
+Parts: `frame`, `header`, `badge`, `title`, `owner`, `button`, `bar`, `bar-item`, e.g. `modal-dock::part(header) { background: #f4f6f8; }`.
 
 ## Limits
 

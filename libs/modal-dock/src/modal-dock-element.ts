@@ -29,14 +29,17 @@ const STYLES = `
     --_bar: 0px;
     --_bg: var(--modal-dock-bg, Canvas);
     --_fg: var(--modal-dock-fg, CanvasText);
-    --_border: var(--modal-dock-border, color-mix(in srgb, CanvasText 18%, transparent));
+    --_muted: color-mix(in srgb, var(--_fg) 62%, transparent);
+    --_border: var(--modal-dock-border, color-mix(in srgb, CanvasText 14%, transparent));
     --_accent: var(--modal-dock-accent, #0495d4);
-    color-scheme: light dark;
-    font: var(--modal-dock-font, 14px/1.4 system-ui, sans-serif);
+    --_neutral: var(--modal-dock-owner-fallback, #5a6578);
+    --_lift: 0 0 0 1px var(--_border), 0 1px 2px rgb(16 24 40 / 0.06), 0 24px 64px -12px rgb(16 24 40 / 0.32);
+    font: var(--modal-dock-font, inherit);
   }
   :host([bar-visible]) { --_bar: var(--modal-dock-bar-height, 44px); }
-  .frame, .bar { position: fixed; z-index: var(--modal-dock-z-index, 1000); background: var(--_bg); color: var(--_fg); }
+  .frame, .bar, .ghost { position: fixed; z-index: var(--modal-dock-z-index, 1000); color: var(--_fg); }
   .frame {
+    --_owner: var(--_neutral);
     inset: 24px 24px calc(var(--_bar) + 24px);
     margin: auto;
     width: min(var(--modal-dock-width, 720px), calc(100% - 48px));
@@ -44,41 +47,95 @@ const STYLES = `
     max-height: calc(100dvh - 48px - var(--_bar));
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--_border);
+    background: var(--_bg);
+    border-top: 3px solid var(--_owner);
     border-radius: var(--modal-dock-radius, 12px);
-    box-shadow: 0 18px 48px rgb(0 0 0 / 0.22);
+    box-shadow: var(--_lift);
     overflow: hidden;
   }
   .frame.maximized { inset: 0 0 var(--_bar); width: auto; height: auto; max-height: none; border-radius: 0; }
-  .frame[hidden], .bar[hidden] { display: none; }
+  .frame[hidden], .bar[hidden], [hidden] { display: none; }
   .frame:focus { outline: none; }
-  header { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--_border); }
-  h2 { flex: 1; margin: 0; font-size: 1em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  button:hover { background: color-mix(in srgb, CanvasText 10%, transparent); }
-  button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 1px; }
-  ::slotted(*) { display: block; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 16px; border-bottom: 1px solid var(--_border); }
+  .badge {
+    flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
+    background: var(--_owner); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+  }
+  .titles { flex: 1; min-width: 0; }
+  h2, .owner { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h2 { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .owner { margin-top: 1px; font-size: 12.5px; color: var(--_muted); }
+  .tools { display: flex; gap: 2px; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
+  svg { width: 16px; height: 16px; display: block; }
+  .icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: var(--_muted); }
+  .icon:hover { color: var(--_fg); background: color-mix(in srgb, var(--_fg) 8%, transparent); }
+  .icon.danger:hover { color: #c92a2a; background: color-mix(in srgb, #c92a2a 14%, transparent); }
+  ::slotted(*) { display: block; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 20px; }
   .bar {
     left: 0; right: 0; bottom: 0; height: var(--_bar); box-sizing: border-box;
-    display: flex; align-items: center; gap: 6px; padding: 0 8px;
-    overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; border-top: 1px solid var(--_border);
+    display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    background: color-mix(in srgb, var(--_bg) 78%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    backdrop-filter: blur(12px) saturate(1.4);
+    border-top: 1px solid var(--_border);
+    overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   }
-  .item { flex: 0 0 auto; display: flex; max-width: 220px; border: 1px solid var(--_border); border-radius: 8px; }
-  .restore { flex: 1; min-width: 0; text-align: start; }
-  .restore span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item {
+    --_owner: var(--_neutral);
+    flex: 0 0 auto; display: flex; align-items: center; max-width: 240px; height: 32px;
+    border-radius: 999px; background: var(--_bg); box-shadow: 0 0 0 1px var(--_border), 0 1px 2px rgb(16 24 40 / 0.06);
+  }
+  .restore { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 6px 0 4px; border-radius: 999px; }
+  .restore:hover, .item .icon:hover { background: color-mix(in srgb, var(--_fg) 8%, transparent); }
+  .restore span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+  .dot {
+    flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px;
+    background: var(--_owner); color: #fff; font-size: 10px; font-weight: 700;
+  }
+  .item .icon { width: 28px; height: 28px; margin-right: 2px; }
+  .item .icon:hover { color: #c92a2a; background: color-mix(in srgb, #c92a2a 12%, transparent); }
+  .ghost { pointer-events: none; margin: 0; border-radius: var(--modal-dock-radius, 12px); background: var(--_bg); box-shadow: var(--_lift); transform-origin: 0 0; }
 `;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-const button = (label: string, text: string, onClick: () => void) => {
+// Static markup only: nothing from callers ever goes through innerHTML.
+const stroke = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+const ICONS = {
+  minimize: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" ${stroke}/></svg>`,
+  maximize: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5" ${stroke}/></svg>`,
+  restoreSize: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h5a1.5 1.5 0 0 1 1.5 1.5v5" ${stroke}/><rect x="3.5" y="6" width="6.5" height="6.5" rx="1.5" ${stroke}/></svg>`,
+  close: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7m0-7-7 7" ${stroke}/></svg>`,
+};
+
+const button = (label: string, icon: string, onClick: () => void) => {
   const el = document.createElement('button');
   el.type = 'button';
+  el.className = 'icon';
   el.part.add('button');
   el.setAttribute('aria-label', label);
-  el.textContent = text;
+  el.innerHTML = icon;
   el.addEventListener('click', onClick);
   return el;
 };
+
+/** How the host wants an owner shown. Anything missing falls back to the raw owner. */
+export interface OwnerDisplay {
+  name: string;
+  initials?: string;
+  /** Any CSS color. Values CSS doesn't accept are ignored. */
+  color?: string;
+}
+
+interface ResolvedOwner {
+  name: string;
+  initials: string;
+  color?: string;
+}
+
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * `<modal-dock>`: draws the expanded window and the bar of minimized ones. Put one on
@@ -94,6 +151,9 @@ export class ModalDockElement extends HTMLElement {
   private readonly root: ShadowRoot;
   private readonly frame: HTMLElement;
   private readonly heading: HTMLElement;
+  private readonly ownerLine: HTMLElement;
+  private readonly badge: HTMLElement;
+  private describer?: (owner: string) => OwnerDisplay | undefined;
   private readonly maximizeButton: HTMLButtonElement;
   private readonly bar: HTMLElement;
   private expandedId?: string;
@@ -112,24 +172,35 @@ export class ModalDockElement extends HTMLElement {
     this.frame.tabIndex = -1;
     this.frame.setAttribute('role', 'dialog');
     this.frame.setAttribute('aria-modal', 'false');
-    this.frame.setAttribute('aria-labelledby', 'title');
+    this.frame.setAttribute('aria-labelledby', 'title owner');
 
     const header = document.createElement('header');
     header.part.add('header');
+    this.badge = document.createElement('span');
+    this.badge.className = 'badge';
+    this.badge.part.add('badge');
+    this.badge.setAttribute('aria-hidden', 'true');
+    const titles = document.createElement('div');
+    titles.className = 'titles';
     this.heading = document.createElement('h2');
     this.heading.id = 'title';
     this.heading.part.add('title');
+    this.ownerLine = document.createElement('p');
+    this.ownerLine.id = 'owner';
+    this.ownerLine.className = 'owner';
+    this.ownerLine.part.add('owner');
+    titles.append(this.heading, this.ownerLine);
     const current = () => this.expandedId ?? '';
-    this.maximizeButton = button('Maximize', '□', () => {
+    this.maximizeButton = button('Maximize', ICONS.maximize, () => {
       const win = this.manager.get(current());
       if (win) this.manager.setMaximized(win.id, !win.maximized);
     });
-    header.append(
-      this.heading,
-      button('Minimize', '−', () => this.manager.minimize(current())),
-      this.maximizeButton,
-      button('Close', '✕', () => void this.manager.close(current()))
-    );
+    const closeButton = button('Close', ICONS.close, () => void this.manager.close(current()));
+    closeButton.classList.add('danger');
+    const tools = document.createElement('div');
+    tools.className = 'tools';
+    tools.append(button('Minimize', ICONS.minimize, () => this.manager.minimize(current())), this.maximizeButton, closeButton);
+    header.append(this.badge, titles, tools);
     const slot = document.createElement('slot');
     slot.name = 'active';
     this.frame.append(header, slot);
@@ -148,6 +219,19 @@ export class ModalDockElement extends HTMLElement {
     this.bar.setAttribute('aria-label', 'Minimized windows');
 
     root.append(style, this.frame, this.bar);
+  }
+
+  /**
+   * How to show a window's `owner`: the host maps an owner id to a name, initials and
+   * color (for example from its app registry). Without it, the raw owner is shown.
+   */
+  get describeOwner(): ((owner: string) => OwnerDisplay | undefined) | undefined {
+    return this.describer;
+  }
+
+  set describeOwner(fn: ((owner: string) => OwnerDisplay | undefined) | undefined) {
+    this.describer = typeof fn === 'function' ? fn : undefined;
+    this.update(false);
   }
 
   /** Every open window, in the order they were opened. */
@@ -199,8 +283,9 @@ export class ModalDockElement extends HTMLElement {
     return handle;
   }
 
-  private update(): void {
+  private update(notify = true): void {
     if (this.opening) return;
+    const fromRect = this.frame.hidden ? undefined : this.frame.getBoundingClientRect();
     const windows = this.manager.windows;
     const expanded = windows.find((w) => w.state === 'expanded');
     const previous = this.expandedId;
@@ -234,8 +319,14 @@ export class ModalDockElement extends HTMLElement {
     this.frame.hidden = !expanded;
     this.frame.classList.toggle('maximized', Boolean(expanded?.maximized));
     this.heading.textContent = expanded?.title ?? '';
+    const owner = expanded && this.resolveOwner(expanded.owner);
+    this.ownerLine.textContent = owner?.name ?? '';
+    this.ownerLine.hidden = !owner;
+    this.badge.textContent = owner?.initials ?? '';
+    this.badge.hidden = !owner;
+    setOwnerColor(this.frame, owner?.color);
     this.maximizeButton.setAttribute('aria-label', expanded?.maximized ? 'Restore size' : 'Maximize');
-    this.maximizeButton.textContent = expanded?.maximized ? '❐' : '□';
+    this.maximizeButton.innerHTML = expanded?.maximized ? ICONS.restoreSize : ICONS.maximize;
 
     const minimized = windows.filter((w) => w.state === 'minimized');
     this.bar.replaceChildren(...minimized.map((w) => this.barItem(w)));
@@ -247,6 +338,17 @@ export class ModalDockElement extends HTMLElement {
     this.bar.hidden = minimized.length === 0;
     this.toggleAttribute('bar-visible', minimized.length > 0);
     this.expandedId = expanded?.id;
+
+    if (!reducedMotion()) {
+      if (expanded && expanded.id !== previous) {
+        this.frame.animate(
+          [{ opacity: 0, transform: 'scale(0.98)' }, { opacity: 1, transform: 'none' }],
+          { duration: 160, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }
+        );
+      } else if (fromRect && previous && !expanded && windows.some((w) => w.id === previous)) {
+        this.shrinkToBar(fromRect, previous);
+      }
+    }
 
     if (expanded && expanded.id !== previous) {
       const container = this.containers.get(expanded.id)!;
@@ -265,7 +367,42 @@ export class ModalDockElement extends HTMLElement {
       else this.bar.querySelector<HTMLElement>('.restore')?.focus();
     }
 
-    this.dispatchEvent(new Event('change'));
+    if (notify) this.dispatchEvent(new Event('change'));
+  }
+
+  /** A short ghost of the frame flying into its bar entry, so the user sees where it went. */
+  private shrinkToBar(from: DOMRect, id: string): void {
+    const target = this.barButton(id)?.closest('.item')?.getBoundingClientRect();
+    if (!target) return;
+    const ghost = document.createElement('div');
+    ghost.className = 'ghost';
+    Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+    this.root.append(ghost);
+    const scaleX = target.width / from.width;
+    const scaleY = target.height / from.height;
+    ghost
+      .animate(
+        [
+          { transform: 'none', opacity: 0.9 },
+          { transform: `translate(${target.left - from.left}px, ${target.top - from.top}px) scale(${scaleX}, ${scaleY})`, opacity: 0 },
+        ],
+        { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }
+      )
+      .finished.finally(() => ghost.remove());
+  }
+
+  private resolveOwner(owner: string | undefined): ResolvedOwner | undefined {
+    if (owner === undefined) return undefined;
+    let display: OwnerDisplay | undefined;
+    try {
+      display = this.describer?.(owner);
+    } catch (error) {
+      console.error('modal-dock: describeOwner failed; showing the raw owner.', error);
+    }
+    const name = typeof display?.name === 'string' && display.name ? display.name : owner;
+    const initials = typeof display?.initials === 'string' && display.initials ? display.initials : name.slice(0, 2).toUpperCase();
+    const color = typeof display?.color === 'string' && CSS.supports('color', display.color) ? display.color : undefined;
+    return { name, initials, color };
   }
 
   private barItem(win: WindowInfo): HTMLElement {
@@ -277,13 +414,23 @@ export class ModalDockElement extends HTMLElement {
     restore.type = 'button';
     restore.className = 'restore';
     restore.part.add('button');
-    restore.title = win.owner ? `${win.title} (${win.owner})` : win.title;
+    const owner = this.resolveOwner(win.owner);
+    restore.title = owner ? `${win.title} (${owner.name})` : win.title;
+    restore.setAttribute('aria-label', owner ? `${win.title}, ${owner.name}` : win.title);
     const label = document.createElement('span');
     label.textContent = win.title;
+    if (owner) {
+      const dot = document.createElement('b');
+      dot.className = 'dot';
+      dot.setAttribute('aria-hidden', 'true');
+      dot.textContent = owner.initials;
+      setOwnerColor(item, owner.color);
+      restore.append(dot);
+    }
     restore.append(label);
     restore.addEventListener('click', () => this.manager.restore(win.id));
-    const close = button(`Close ${win.title}`, '✕', () => void this.manager.close(win.id));
-    close.className = 'close';
+    const close = button(`Close ${win.title}`, ICONS.close, () => void this.manager.close(win.id));
+    close.classList.add('close');
     item.append(restore, close);
     return item;
   }
@@ -298,6 +445,11 @@ export class ModalDockElement extends HTMLElement {
     const active = document.activeElement;
     return Boolean(active && this.containers.get(id)?.contains(active));
   }
+}
+
+function setOwnerColor(el: HTMLElement, color: string | undefined): void {
+  if (color) el.style.setProperty('--_owner', color);
+  else el.style.removeProperty('--_owner');
 }
 
 /** The focused element, looking inside open shadow roots. */

@@ -4,6 +4,7 @@ import {
   OnInit,
   inject,
   ChangeDetectionStrategy,
+  ElementRef,
 } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -21,6 +22,8 @@ import { MfeLoaderService } from './core/mfe-loader/mfe-loader.service';
 import { ProjectLinksComponent } from './components/project-links/project-links.component';
 import { ToastStackComponent } from './components/toast-stack/toast-stack.component';
 import { version } from '../../package.json';
+import type { ModalDockElement } from '@stavgian/modal-dock';
+import { participantForMfe } from './core/participants/participants';
 
 @Component({
   standalone: true,
@@ -77,12 +80,21 @@ export class AppComponent implements OnInit {
   manifestError?: string;
 
   readonly log = inject(LogPanelService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   async ngOnInit(): Promise<void> {
     try {
       const [manifest] = await Promise.all([this.loader.getManifest(), this.scenarioService.load()]);
       this.manifest = manifest;
       this.mfes = manifest.mfes;
+      // Windows name their owner by app id; show it the way the rest of the portal shows that app.
+      const dock = this.host.nativeElement.querySelector<ModalDockElement>('modal-dock');
+      if (dock) {
+        dock.describeOwner = (owner) => {
+          const mfe = manifest.mfes.find((m) => m.id === owner);
+          return mfe && participantForMfe(mfe);
+        };
+      }
     } catch (err) {
       this.manifestError = (err as Error)?.message ?? 'Unable to load manifest';
     } finally {

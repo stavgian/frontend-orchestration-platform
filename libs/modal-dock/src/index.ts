@@ -5,11 +5,11 @@
  * the page. Any code on the page then calls `open()` and renders into `win.element`.
  * Every app may bundle its own copy of this library: all state lives in the one element.
  */
-import { ModalDockElement, CLOSE_REQUEST_EVENT, type DockWindow } from './modal-dock-element.js';
+import { ModalDockElement, CLOSE_REQUEST_EVENT, type DockWindow, type OwnerDisplay } from './modal-dock-element.js';
 import type { OpenOptions } from './window-manager.js';
 
 export type { WindowState, OpenOptions, BeforeCloseHandler } from './window-manager.js';
-export { ModalDockElement, CLOSE_REQUEST_EVENT, type DockWindow };
+export { ModalDockElement, CLOSE_REQUEST_EVENT, type DockWindow, type OwnerDisplay };
 
 /** Registers `<modal-dock>`. Call it once in the host app; calling it again does nothing. */
 export function defineModalDock(): void {

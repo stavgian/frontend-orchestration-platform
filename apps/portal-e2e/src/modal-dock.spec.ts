@@ -134,10 +134,10 @@ test('titles render as text, not HTML', async ({ page }) => {
 
 test('a long title is cut off in the bar and its tooltip has title and owner', async ({ page }) => {
   const long = 'A very long window title that keeps going and going well past any bar width';
-  await openWindow(page, long, '', 'js-mfe');
+  await openWindow(page, long, '', 'someone');
   await dialog(page, long).getByRole('button', { name: 'Minimize' }).click();
-  const item = bar(page).getByRole('button', { name: long, exact: true });
-  await expect(item).toHaveAttribute('title', `${long} (js-mfe)`);
+  const item = bar(page).getByRole('button', { name: `${long}, someone`, exact: true });
+  await expect(item).toHaveAttribute('title', `${long} (someone)`);
   const clipped = await item.evaluate((el) => {
     const label = el.querySelector('span') ?? el;
     return label.scrollWidth > label.clientWidth;
@@ -171,6 +171,82 @@ test('the change event and windows list follow every change', async ({ page }) =
   expect(result.changes).toBe(4);
   expect(result.windows).toEqual([['A2', 'o', 'minimized', true]]);
   expect(result.attr).toBe(true);
+});
+
+const frameStyle = (page: Page, prop: string) =>
+  page.evaluate((prop) => {
+    const frame = document.querySelector('modal-dock')!.shadowRoot!.querySelector('[role="dialog"]')!;
+    return getComputedStyle(frame).getPropertyValue(prop);
+  }, prop);
+
+const setDescriber = (page: Page) =>
+  page.evaluate(() => {
+    (document.querySelector('modal-dock') as any).describeOwner = (o: string) =>
+      o === 'fin' ? { name: 'Finance', initials: 'FI', color: '#1e7a3c' } : o === 'bad' ? { name: 'Bad', color: 'red; background:url(x)' } : undefined;
+  });
+
+test('describeOwner shows the app name, initials and color in the header and the bar', async ({ page }) => {
+  await setDescriber(page);
+  await openWindow(page, 'Log time', '<p>x</p>', 'fin');
+  const d = dialog(page, 'Log time Finance');
+  await expect(d).toBeVisible();
+  await expect(d).toContainText('Finance');
+  await expect(d).toContainText('FI');
+  expect(await frameStyle(page, 'border-top-color')).toBe('rgb(30, 122, 60)');
+  await d.getByRole('button', { name: 'Minimize' }).click();
+  const item = bar(page).getByRole('button', { name: 'Log time, Finance', exact: true });
+  await expect(item).toBeVisible();
+  await expect(item).toHaveAttribute('title', 'Log time (Finance)');
+  await expect(item).toContainText('FI');
+});
+
+test('an unknown owner shows its raw id with the neutral color', async ({ page }) => {
+  await setDescriber(page);
+  await openWindow(page, 'A', '', 'someone');
+  await expect(dialog(page, 'A someone')).toBeVisible();
+  expect(await frameStyle(page, 'border-top-color')).toBe('rgb(90, 101, 120)');
+});
+
+test('a color CSS does not accept is ignored', async ({ page }) => {
+  await setDescriber(page);
+  await openWindow(page, 'A', '', 'bad');
+  await expect(dialog(page, 'A Bad')).toBeVisible();
+  expect(await frameStyle(page, 'border-top-color')).toBe('rgb(90, 101, 120)');
+});
+
+test('setting describeOwner re-renders open windows and the bar', async ({ page }) => {
+  await openWindow(page, 'B', '', 'fin');
+  await openWindow(page, 'A', '', 'fin');
+  await expect(dialog(page, 'A fin')).toBeVisible();
+  await setDescriber(page);
+  await expect(dialog(page, 'A Finance')).toBeVisible();
+  await expect(bar(page).getByRole('button', { name: 'B, Finance', exact: true })).toBeVisible();
+});
+
+test('the portal shows manifest names for app owners', async ({ page }) => {
+  await openWindow(page, 'Log time', '', 'vue-mfe');
+  await expect(dialog(page, 'Log time Finance')).toBeVisible();
+  expect(await frameStyle(page, 'border-top-color')).toBe('rgb(30, 122, 60)');
+});
+
+test('reduced motion: opening adds no animation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWindow(page, 'A');
+  const count = await page.evaluate(() =>
+    document.querySelector('modal-dock')!.shadowRoot!.querySelector('[role="dialog"]')!.getAnimations().length
+  );
+  expect(count).toBe(0);
+});
+
+test('opening animates the window in', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // Open and count in one go: the animation is short.
+  const count = await page.evaluate(() => {
+    const dock = document.querySelector('modal-dock') as any;
+    dock.open({ title: 'A' });
+    return dock.shadowRoot.querySelector('[role="dialog"]').getAnimations().length;
+  });
+  expect(count).toBeGreaterThan(0);
 });
 
 test('a bar entry keeps focus when another window changes', async ({ page }) => {
