@@ -4,7 +4,7 @@
   // Client Relations: communication history for the active context.
   // The only thing this app shares with the others: the published message library.
   import { onDestroy } from 'svelte';
-  import { connect } from '@stavgian/mfe-communication';
+  import { holdBus, releaseBus, openLogCall } from './shared.js';
 
   // Fictional history, keyed by the context id the shell announces.
   const INITIAL = {
@@ -14,9 +14,6 @@
     'CASE-2026-1085': [{ when: '2026-11-03', text: 'Client sent screenshots of the infringing listings' }],
     'CASE-2026-1086': [{ when: '2026-11-10', text: 'Call with client: authority deadline explained' }],
   };
-
-  // Injected at build time from the installed svelte package.
-  /* global __SVELTE_VERSION__ */
 
   let ctx = $state(null);
   // Local state: history per context id.
@@ -28,20 +25,25 @@
     history[contextId].push({ when: new Date().toISOString().slice(0, 10), text });
   };
 
-  const bus = connect({
-    id: 'svelte-mfe',
-    name: 'Client Relations',
-    version: '1.0.0',
-    meta: { framework: `Svelte ${__SVELTE_VERSION__}`, element: 'Svelte custom element' },
+  const bus = holdBus();
+  let alive = true;
+  const offs = [
+    // Follow the portal's active context; ask once in case it was announced before this app loaded.
+    bus.subscribe('context:changed', ({ payload }) => (ctx = payload)),
+    // Other departments' events become entries in the client's history.
+    bus.subscribe('document:uploaded', ({ payload: p }) => log(p.contextId, `Client to be informed: "${p.name}" was added`)),
+    bus.subscribe('billing:updated', ({ payload: p }) => log(p.contextId, `Invoice draft updated: ${p.totalHours} h, €${p.amount}`)),
+    bus.subscribe('legal:advice:saved', ({ payload: p }) => log(p.contextId, 'Legal advice ready to share')),
+    // Calls logged in this app's windows land here the same way.
+    bus.subscribe('client:contact:logged', ({ payload: p }) => log(p.contextId, `Call: ${p.summary}`)),
+  ];
+  bus.request('context:get', undefined, { to: 'portal' }).then((c) => alive && c && (ctx = c), () => {});
+  // The connection may live on in an open window: drop only this page's listeners.
+  onDestroy(() => {
+    alive = false;
+    offs.forEach((off) => off());
+    releaseBus();
   });
-  // Follow the portal's active context; ask once in case it was announced before this app loaded.
-  bus.subscribe('context:changed', ({ payload }) => (ctx = payload));
-  bus.request('context:get', undefined, { to: 'portal' }).then((c) => c && (ctx = c), () => {});
-  // Other departments' events become entries in the client's history.
-  bus.subscribe('document:uploaded', ({ payload: p }) => log(p.contextId, `Client to be informed: "${p.name}" was added`));
-  bus.subscribe('billing:updated', ({ payload: p }) => log(p.contextId, `Invoice draft updated: ${p.totalHours} h, €${p.amount}`));
-  bus.subscribe('legal:advice:saved', ({ payload: p }) => log(p.contextId, 'Legal advice ready to share'));
-  onDestroy(() => bus.disconnect());
 </script>
 
 {#if ctx}
@@ -51,7 +53,10 @@
       <li><span class="when">{r.when}</span> {r.text}</li>
     {/each}
   </ul>
-  <button onclick={() => log(ctx.contextId, 'Note added by account manager')}>Add note</button>
+  <div class="actions">
+    <button onclick={() => log(ctx.contextId, 'Note added by account manager')}>Add note</button>
+    <button onclick={() => openLogCall(ctx.contextId)}>Log client call</button>
+  </div>
 {:else}
   <p class="empty">Waiting for a context from the portal…</p>
 {/if}
@@ -62,6 +67,7 @@
   ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
   li { padding: 8px 12px; border-radius: 8px; background: var(--surface, #f7f8fa); font-size: 14px; }
   .when { margin-right: 8px; font-size: 12px; font-weight: 600; color: #0e7490; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   button { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 9999px; cursor: pointer; border: 0; color: #fff; background: #0e7490; }
   button:focus-visible { outline: 2px solid #0495d4; outline-offset: 3px; }
   .empty { margin: 0; padding: 18px 12px; text-align: center; color: var(--text-secondary, #5a6578); font-size: 14px; border-radius: 8px; border: 2px dashed var(--border, #e5e7eb); }

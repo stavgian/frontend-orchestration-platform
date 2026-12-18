@@ -93,6 +93,20 @@ const APPS: AppRow[] = [
     toast: 'Advice saved for the client',
     reaction: { tag: 'svelte-mfe', text: 'Legal advice ready to share' },
   },
+  {
+    tag: 'svelte-mfe',
+    app: 'Client Relations',
+    button: 'Log client call',
+    title: `Log client call ${CASE}`,
+    fill: async (c) => {
+      await c.getByLabel('Summary').fill('Client agrees to mediation date');
+    },
+    invalid: async (c) => {
+      await c.getByLabel('Summary').fill('   ');
+    },
+    toast: 'Client call logged: Client agrees to mediation date',
+    reaction: { tag: 'angular-mfe', text: 'Client agrees to mediation date' },
+  },
 ];
 
 // Content is slotted: a light-DOM child of <modal-dock>, not a DOM descendant of the dialog.

@@ -28,6 +28,7 @@ declare module '@stavgian/mfe-communication' {
     'compliance:check:completed': { contextId: string; check: string; result: 'pass' | 'review' };
     'risk:assessment:updated': { contextId: string } & Risk;
     'legal:advice:saved': { contextId: string; advice: string; text: string };
+    'client:contact:logged': { contextId: string; summary: string; text: string };
   }
   interface RequestMap {
     'context:get': { request: void; response: Context | null };
@@ -99,6 +100,9 @@ let appRef: ApplicationRef | undefined;
           @if (advice(); as a) {
             <li><span>Advice</span><strong>{{ a }}</strong></li>
           }
+          @if (contact(); as k) {
+            <li><span>Client</span><strong>{{ k }}</strong></li>
+          }
         </ul>
         <button type="button" class="draft" (click)="draftAdvice()">Draft advice</button>
       } @else {
@@ -140,6 +144,8 @@ class AngularMfeComponent implements OnInit, OnDestroy {
   readonly risk = computed(() => this.risks()[this.ctx()?.contextId ?? '']);
   private readonly advices = signal<Record<string, string>>({});
   readonly advice = computed(() => this.advices()[this.ctx()?.contextId ?? '']);
+  private readonly contacts = signal<Record<string, string>>({});
+  readonly contact = computed(() => this.contacts()[this.ctx()?.contextId ?? '']);
 
   ngOnInit(): void {
     const bus = holdBus();
@@ -159,6 +165,8 @@ class AngularMfeComponent implements OnInit, OnDestroy {
       ),
       // Advice from this page's windows lands here the same way.
       bus.subscribe('legal:advice:saved', ({ payload: p }) => this.advices.update((m) => ({ ...m, [p.contextId]: p.advice }))),
+      // Client Relations logs a call: Legal shows the latest one.
+      bus.subscribe('client:contact:logged', ({ payload: p }) => this.contacts.update((m) => ({ ...m, [p.contextId]: p.summary }))),
     ];
     bus.request('context:get', undefined, { to: 'portal' }).then((c) => this.alive && c && this.setContext(c), () => undefined);
   }
