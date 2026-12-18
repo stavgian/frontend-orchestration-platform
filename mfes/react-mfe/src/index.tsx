@@ -3,6 +3,7 @@ import { createRoot, Root } from 'react-dom/client';
 
 // The only thing this app shares with the others: the published message library.
 import { Connection, connect } from '@stavgian/mfe-communication';
+import { open, requestClose } from '@stavgian/modal-dock';
 
 type Context = { contextType: string; contextId: string; routeId: string; correlationId?: string };
 type Doc = { name: string; kind: 'contract' | 'evidence' | 'correspondence' };
@@ -39,24 +40,54 @@ const SAMPLE_UPLOADS: Doc[] = [
   { name: 'Amendment no. 2.pdf', kind: 'contract' },
 ];
 
-const App: React.FC = () => {
-  const [bus, setBus] = useState<Connection | null>(null);
-  const [ctx, setCtx] = useState<Context | null>(null);
-  // Local state: documents added during this session, per context id.
-  const [added, setAdded] = useState<Record<string, Doc[]>>({});
-
-  useEffect(() => {
-    const connection = connect({
+// One connection for this app, held by its page and by each open window: windows outlive
+// the page, and publishing needs a live connection.
+let bus: Connection | null = null;
+let holders = 0;
+function holdBus(): Connection {
+  if (holders++ === 0) {
+    bus = connect({
       id: 'react-mfe',
       name: 'Documents',
       version: '1.0.0',
       meta: { framework: `React ${React.version}`, element: 'React root in a custom element' },
     });
-    // Follow the portal's active context; ask once in case it was announced before this app loaded.
-    connection.subscribe('context:changed', ({ payload }) => setCtx(payload));
-    connection.request('context:get', undefined, { to: 'portal' }).then((c) => c && setCtx(c), () => undefined);
-    setBus(connection);
-    return () => connection.disconnect();
+  }
+  return bus as Connection;
+}
+function releaseBus(): void {
+  if (--holders === 0) {
+    bus?.disconnect();
+    bus = null;
+  }
+}
+
+const publishDocument = (contextId: string, doc: Doc) =>
+  bus?.publish('document:uploaded', { contextId, ...doc, text: `Added "${doc.name}"` });
+
+const App: React.FC = () => {
+  const [ctx, setCtx] = useState<Context | null>(null);
+  // Local state: documents added during this session, per context id.
+  const [added, setAdded] = useState<Record<string, Doc[]>>({});
+
+  useEffect(() => {
+    const connection = holdBus();
+    let mounted = true;
+    const offs = [
+      // Follow the portal's active context; ask once in case it was announced before this app loaded.
+      connection.subscribe('context:changed', ({ payload }) => setCtx(payload)),
+      // Every new document, from this page or a window, lands in the list the same way.
+      connection.subscribe('document:uploaded', ({ payload: { contextId, name, kind } }) =>
+        setAdded((all) => ({ ...all, [contextId]: [...(all[contextId] ?? []), { name, kind }] }))
+      ),
+    ];
+    connection.request('context:get', undefined, { to: 'portal' }).then((c) => mounted && c && setCtx(c), () => undefined);
+    // The connection may live on in an open window: drop only this page's listeners.
+    return () => {
+      mounted = false;
+      offs.forEach((off) => off());
+      releaseBus();
+    };
   }, []);
 
   if (!ctx) return <p style={styles.empty}>Waiting for a context from the portal…</p>;
@@ -64,12 +95,8 @@ const App: React.FC = () => {
   const mine = added[ctx.contextId] ?? [];
   const docs = [...(INITIAL[ctx.contextId] ?? []), ...mine];
 
-  const upload = () => {
-    const doc = SAMPLE_UPLOADS[mine.length % SAMPLE_UPLOADS.length];
-    setAdded({ ...added, [ctx.contextId]: [...mine, doc] });
-    // An event: whoever cares (compliance, risk, client relations) reacts.
-    bus?.publish('document:uploaded', { contextId: ctx.contextId, ...doc, text: `Added "${doc.name}"` });
-  };
+  // An event: whoever cares (this page, compliance, risk, client relations) reacts.
+  const upload = () => publishDocument(ctx.contextId, SAMPLE_UPLOADS[mine.length % SAMPLE_UPLOADS.length]);
 
   return (
     <div style={styles.root}>
@@ -82,7 +109,10 @@ const App: React.FC = () => {
           </li>
         ))}
       </ul>
-      <button style={styles.primary} onClick={upload}>Upload document</button>
+      <div style={styles.actions}>
+        <button style={styles.primary} onClick={upload}>Upload document</button>
+        <button style={styles.primary} onClick={() => openNewDocument(ctx.contextId)}>New document</button>
+      </div>
     </div>
   );
 };
@@ -94,8 +124,65 @@ const styles: Record<string, React.CSSProperties> = {
   list: { listStyle: 'none', margin: '0 0 12px', padding: 0, display: 'grid', gap: 6 },
   line: { display: 'flex', gap: 10, padding: '8px 12px', borderRadius: 8, background: 'var(--surface, #f7f8fa)', fontSize: 14 },
   kind: { color: '#6741d9', fontSize: 12, fontWeight: 600 },
+  actions: { display: 'flex', gap: 8, flexWrap: 'wrap' },
+  form: { display: 'grid', gap: 14, font: '15px/1.5 var(--font-sans, Inter, system-ui, sans-serif)', color: 'var(--text, #171a20)' },
+  label: { display: 'grid', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--text-secondary, #5a6578)' },
+  input: { font: 'inherit', fontSize: 15, fontWeight: 400, color: 'var(--text, #171a20)', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border, #e5e7eb)', background: '#fff' },
+  save: { justifySelf: 'end', font: 'inherit', fontSize: 13, fontWeight: 600, padding: '7px 18px', borderRadius: 9999, cursor: 'pointer', color: '#fff', background: '#6741d9', border: 0 },
   primary: { font: 'inherit', fontSize: 13, fontWeight: 600, padding: '6px 14px', borderRadius: 9999, cursor: 'pointer', color: '#fff', background: '#6741d9', border: 0 },
 };
+
+const NewDocumentForm: React.FC<{ contextId: string; onDirty: (dirty: boolean) => void }> = ({ contextId, onDirty }) => {
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<Doc['kind']>('contract');
+  const change = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    onDirty(true);
+  };
+  return (
+    <form
+      style={styles.form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onDirty(false);
+        publishDocument(contextId, { name: name.trim(), kind });
+        requestClose(event.currentTarget);
+      }}
+    >
+      <label style={styles.label}>
+        Name
+        <input style={styles.input} required pattern=".*\S.*" value={name} onChange={(e) => change(setName)(e.target.value)} />
+      </label>
+      <label style={styles.label}>
+        Type
+        <select style={styles.input} value={kind} onChange={(e) => change(setKind)(e.target.value as Doc['kind'])}>
+          <option value="contract">contract</option>
+          <option value="evidence">evidence</option>
+          <option value="correspondence">correspondence</option>
+        </select>
+      </label>
+      <button style={styles.save}>Save</button>
+    </form>
+  );
+};
+
+/** The window lives in the portal's <modal-dock>, as its own React root, so it outlives this app's page. */
+function openNewDocument(contextId: string): void {
+  holdBus();
+  const win = open({ title: `New document ${contextId}`, owner: 'react-mfe' });
+  const host = document.createElement('div');
+  const mountPoint = document.createElement('div');
+  host.attachShadow({ mode: 'open' }).appendChild(mountPoint);
+  win.element.append(host);
+  let dirty = false;
+  const root = createRoot(mountPoint);
+  root.render(<NewDocumentForm contextId={contextId} onDirty={(d) => (dirty = d)} />);
+  win.onBeforeClose(() => !dirty || confirm('Discard your changes?'));
+  win.onClose(() => {
+    root.unmount();
+    releaseBus();
+  });
+}
 
 class ReactMfeElement extends HTMLElement {
   root?: Root;

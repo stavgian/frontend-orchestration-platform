@@ -32,6 +32,21 @@ const APPS: AppRow[] = [
     toast: 'Manual review: needs review',
     reaction: { tag: 'angular-mfe', text: 'Manual review: review' },
   },
+  {
+    tag: 'react-mfe',
+    app: 'Documents',
+    button: 'New document',
+    title: `New document ${CASE}`,
+    fill: async (c) => {
+      await c.getByLabel('Name').fill('Site photos.zip');
+      await c.getByLabel('Type').selectOption('evidence');
+    },
+    invalid: async (c) => {
+      await c.getByLabel('Type').selectOption('evidence');
+    },
+    toast: 'Added "Site photos.zip"',
+    reaction: { tag: 'js-mfe', text: 'Document screening: Site photos.zip' },
+  },
 ];
 
 // Content is slotted: a light-DOM child of <modal-dock>, not a DOM descendant of the dialog.
