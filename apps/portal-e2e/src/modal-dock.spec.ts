@@ -26,6 +26,8 @@ const bar = (page: Page) => page.getByRole('navigation', { name: 'Minimized wind
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => customElements.get('modal-dock'));
+  // The portal turns blocking on; these tests cover the default floating mode.
+  await page.evaluate(() => document.querySelector('modal-dock')!.removeAttribute('blocking'));
 });
 
 test('open shows a labeled floating dialog with three header buttons', async ({ page }) => {
@@ -281,3 +283,58 @@ test('a full bar scrolls sideways without clipping its entries', async ({ page }
   expect(fits.itemBottom).toBeLessThanOrEqual(fits.navInner);
 });
 
+
+test.describe('blocking', () => {
+  const insideDock = (page: Page) =>
+    page.evaluate(() => {
+      const dock = document.querySelector('modal-dock')!;
+      const active = document.activeElement;
+      return active === dock || dock.contains(active);
+    });
+
+  test.beforeEach(async ({ page }) => {
+    await page.evaluate(() => document.querySelector('modal-dock')!.setAttribute('blocking', ''));
+  });
+
+  test('the backdrop stops clicks on the page and the window is modal', async ({ page }) => {
+    const target = page.getByRole('button', { name: 'How it works' });
+    await target.evaluate((el) => el.addEventListener('click', () => ((window as any).pageClicked = true)));
+    await openWindow(page, 'A', '<p>a</p>');
+    await expect(dialog(page, 'A')).toHaveAttribute('aria-modal', 'true');
+    const box = (await target.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await page.evaluate(() => (window as any).pageClicked ?? false)).toBe(false);
+  });
+
+  test('clicking the backdrop does nothing', async ({ page }) => {
+    await openWindow(page, 'A', '<label>Name <input></label>');
+    await content(page).getByLabel('Name').focus();
+    await page.mouse.click(4, 4);
+    await expect(dialog(page, 'A')).toBeVisible();
+    await expect(content(page).getByLabel('Name')).toBeFocused();
+  });
+
+  test('the bar stays usable, and the page is free once every window is minimized', async ({ page }) => {
+    await openWindow(page, 'A', '<p>a</p>');
+    await openWindow(page, 'B', '<p>b</p>');
+    await bar(page).getByRole('button', { name: 'A', exact: true }).click();
+    await expect(dialog(page, 'A')).toBeVisible();
+    await dialog(page, 'A').getByRole('button', { name: 'Minimize' }).click();
+    const hit = await page.evaluate(() => document.elementFromPoint(4, 4)?.closest('modal-dock') ?? null);
+    expect(hit).toBeNull();
+  });
+
+  test('Tab and Shift+Tab stay inside the window and the bar', async ({ page }) => {
+    await openWindow(page, 'A', '<p>a</p>');
+    await openWindow(page, 'B', '<label>Name <input></label><button>Save</button>');
+    await content(page).getByLabel('Name').focus();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      expect(await insideDock(page)).toBe(true);
+    }
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Shift+Tab');
+      expect(await insideDock(page)).toBe(true);
+    }
+  });
+});

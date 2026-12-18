@@ -121,6 +121,17 @@ const APPS: AppRow[] = [
 const content = (page: Page) => page.locator('modal-dock > [slot="active"]');
 const dialog = (page: Page, row: AppRow) => page.getByRole('dialog', { name: `${row.title} ${row.app}` });
 
+const barEntry = (page: Page, row: AppRow) =>
+  page.getByRole('navigation', { name: 'Minimized windows' }).getByRole('button', { name: `${row.title}, ${row.app}` });
+
+/** The portal blocks the page behind an expanded window: minimize it, go to the case list, bring it back. */
+async function leaveCase(page: Page, row: AppRow) {
+  await dialog(page, row).getByRole('button', { name: 'Minimize' }).click();
+  await page.getByRole('link', { name: /^All / }).click();
+  await expect(page.locator(row.tag)).toHaveCount(0);
+  await barEntry(page, row).last().click();
+}
+
 async function openFrom(page: Page, row: AppRow) {
   await page.goto(`/${CASE}`);
   await page.locator(row.tag).getByRole('button', { name: row.button, exact: true }).click();
@@ -133,8 +144,7 @@ for (const row of APPS) {
       await openFrom(page, row);
       await expect(dialog(page, row)).toContainText(row.app);
       await row.fill(content(page));
-      await page.getByRole('link', { name: /^All / }).click();
-      await expect(page.locator(row.tag)).toHaveCount(0);
+      await leaveCase(page, row);
       await content(page).getByRole('button', { name: 'Save' }).click();
       await expect(dialog(page, row)).toHaveCount(0);
       await expect(page.getByText(row.toast).first()).toBeVisible();
@@ -143,8 +153,7 @@ for (const row of APPS) {
     test('a save made while its page is away shows when the user returns', async ({ page }) => {
       await openFrom(page, row);
       await row.fill(content(page));
-      await page.getByRole('link', { name: /^All / }).click();
-      await expect(page.locator(row.tag)).toHaveCount(0);
+      await leaveCase(page, row);
       await content(page).getByRole('button', { name: 'Save' }).click();
       await expect(dialog(page, row)).toHaveCount(0);
       await page.getByRole('link', { name: `Open case ${CASE}` }).click();
@@ -177,14 +186,24 @@ for (const row of APPS) {
   });
 }
 
+test('the portal blocks clicks on the page behind an expanded window', async ({ page }) => {
+  const row = APPS[0];
+  await openFrom(page, row);
+  const box = (await page.getByRole('link', { name: /^All / }).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator(row.tag)).toHaveCount(1);
+  await expect(dialog(page, row)).toBeVisible();
+});
+
 test('two windows from one app keep its connection until both close', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const row = APPS[0];
   await openFrom(page, row);
+  await dialog(page, row).getByRole('button', { name: 'Minimize' }).click();
   await page.locator(row.tag).getByRole('button', { name: row.button, exact: true }).click();
-  await page.getByRole('link', { name: /^All / }).click();
+  await leaveCase(page, row);
   // Two review windows: the second is expanded, the first is in the bar.
   await row.fill(content(page));
   await content(page).getByRole('button', { name: 'Save' }).click();

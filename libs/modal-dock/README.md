@@ -27,6 +27,16 @@ defineModalDock(); // registers <modal-dock>; calling it again does nothing
 
 Only the host calls `defineModalDock()`. Apps that open windows just import `open`.
 
+### Floating or blocking
+
+By default windows float: the page behind an expanded window stays usable. Add `blocking` to make the expanded window modal:
+
+```html
+<modal-dock blocking></modal-dock>
+```
+
+While a window is expanded, a backdrop dims the page and swallows clicks on it. Clicking the backdrop does nothing, so a stray click never hides half-filled work. Tab and Shift+Tab cycle through the window and the bar only, and the window is announced as modal (`aria-modal="true"`). The bar stays usable, so the user can still switch windows. Esc minimizes the window, and once every window is minimized the page works normally again. The attribute can be toggled at any time. Scrolling the page with the wheel is not blocked.
+
 ## Opening a window
 
 ```ts
@@ -154,8 +164,9 @@ Window content lives in the light DOM, as a child of `<modal-dock>`, so your pag
 | `--modal-dock-border`, `--modal-dock-accent` | a faint `CanvasText`, `#0495d4` |
 | `--modal-dock-radius`, `--modal-dock-font` | `12px`, `inherit` |
 | `--modal-dock-owner-fallback` | `#5a6578`, for owners with no color |
+| `--modal-dock-backdrop` | `rgb(16 24 40 / 0.4)`, the backdrop in blocking mode |
 
-Parts: `frame`, `header`, `badge`, `title`, `owner`, `button`, `bar`, `bar-item`, e.g. `modal-dock::part(header) { background: #f4f6f8; }`.
+Parts: `backdrop`, `frame`, `header`, `badge`, `title`, `owner`, `button`, `bar`, `bar-item`, e.g. `modal-dock::part(header) { background: #f4f6f8; }`.
 
 ## Limits
 

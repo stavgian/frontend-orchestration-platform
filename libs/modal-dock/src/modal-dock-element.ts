@@ -37,6 +37,13 @@ const STYLES = `
     font: var(--modal-dock-font, inherit);
   }
   :host([bar-visible]) { --_bar: var(--modal-dock-bar-height, 44px); }
+  .backdrop {
+    position: fixed; inset: 0; z-index: var(--modal-dock-z-index, 1000);
+    background: var(--modal-dock-backdrop, rgb(16 24 40 / 0.4));
+    animation: fade 160ms ease-out;
+  }
+  @keyframes fade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .backdrop { animation: none; } }
   .frame, .bar, .ghost { position: fixed; z-index: var(--modal-dock-z-index, 1000); color: var(--_fg); }
   .frame {
     --_owner: var(--_neutral);
@@ -54,7 +61,7 @@ const STYLES = `
     overflow: hidden;
   }
   .frame.maximized { inset: 0 0 var(--_bar); width: auto; height: auto; max-height: none; border-radius: 0; }
-  .frame[hidden], .bar[hidden], [hidden] { display: none; }
+  .frame[hidden], .bar[hidden], .backdrop[hidden], [hidden] { display: none; }
   .frame:focus { outline: none; }
   header { display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 16px; border-bottom: 1px solid var(--_border); }
   .badge {
@@ -156,8 +163,12 @@ export class ModalDockElement extends HTMLElement {
   private describer?: (owner: string) => OwnerDisplay | undefined;
   private readonly maximizeButton: HTMLButtonElement;
   private readonly bar: HTMLElement;
+  private readonly backdrop: HTMLElement;
   private expandedId?: string;
   private opening = false;
+  private shiftTab = false;
+
+  static readonly observedAttributes = ['blocking'];
 
   constructor() {
     super();
@@ -218,8 +229,63 @@ export class ModalDockElement extends HTMLElement {
     this.bar.hidden = true;
     this.bar.setAttribute('aria-label', 'Minimized windows');
 
-    root.append(style, this.frame, this.bar);
+    // Blocking mode: covers the page behind an expanded window. Clicks on it do nothing.
+    this.backdrop = document.createElement('div');
+    this.backdrop.className = 'backdrop';
+    this.backdrop.part.add('backdrop');
+    this.backdrop.hidden = true;
+    this.backdrop.addEventListener('mousedown', (event) => event.preventDefault()); // keep focus where it was
+
+    root.append(style, this.backdrop, this.frame, this.bar);
   }
+
+  connectedCallback(): void {
+    document.addEventListener('keydown', this.trackTab, true);
+    document.addEventListener('focusin', this.keepFocus, true);
+  }
+
+  disconnectedCallback(): void {
+    document.removeEventListener('keydown', this.trackTab, true);
+    document.removeEventListener('focusin', this.keepFocus, true);
+  }
+
+  attributeChangedCallback(): void {
+    this.update(false);
+  }
+
+  /** `<modal-dock blocking>`: the page behind an expanded window can't be clicked or tabbed to. */
+  private get blocking(): boolean {
+    return this.hasAttribute('blocking') && this.expandedId !== undefined;
+  }
+
+  /** The first and last places Tab can reach in the expanded window and the bar. */
+  private tabEdges(): [HTMLElement | null, HTMLElement | null] {
+    const content = this.containers.get(this.expandedId!);
+    const first = this.frame.querySelector<HTMLElement>('button');
+    return [first, lastFocusable(this.bar) ?? (content && lastFocusable(content)) ?? first];
+  }
+
+  /** While blocking, Tab past either end wraps around instead of leaving for the page or the browser. */
+  private readonly trackTab = (event: KeyboardEvent) => {
+    if (event.key !== 'Tab') return;
+    this.shiftTab = event.shiftKey;
+    if (!this.blocking) return;
+    const [first, last] = this.tabEdges();
+    const focused = deepActiveElement();
+    const to = event.shiftKey ? (focused === first ? last : null) : focused === last ? first : null;
+    if (to) {
+      event.preventDefault();
+      to.focus();
+    }
+  };
+
+  /** While blocking, focus that lands on the page goes back to the window or the bar. */
+  private readonly keepFocus = (event: FocusEvent) => {
+    const target = event.target as Node;
+    if (!this.blocking || target === this || this.contains(target)) return;
+    const [first, last] = this.tabEdges();
+    (this.shiftTab ? last : first)?.focus();
+  };
 
   /**
    * How to show a window's `owner`: the host maps an owner id to a name, initials and
@@ -317,6 +383,8 @@ export class ModalDockElement extends HTMLElement {
     }
 
     this.frame.hidden = !expanded;
+    this.backdrop.hidden = !(expanded && this.hasAttribute('blocking'));
+    this.frame.setAttribute('aria-modal', String(!this.backdrop.hidden));
     this.frame.classList.toggle('maximized', Boolean(expanded?.maximized));
     this.heading.textContent = expanded?.title ?? '';
     const owner = expanded && this.resolveOwner(expanded.owner);
@@ -450,6 +518,18 @@ export class ModalDockElement extends HTMLElement {
 function setOwnerColor(el: HTMLElement, color: string | undefined): void {
   if (color) el.style.setProperty('--_owner', color);
   else el.style.removeProperty('--_owner');
+}
+
+/** The last focusable element under `root`, looking inside open shadow roots. */
+function lastFocusable(root: ParentNode): HTMLElement | null {
+  const all = root.querySelectorAll<HTMLElement>('*');
+  for (let i = all.length - 1; i >= 0; i--) {
+    const el = all[i];
+    const inner = el.shadowRoot && lastFocusable(el.shadowRoot);
+    if (inner) return inner;
+    if (el.matches(FOCUSABLE) && (el.checkVisibility?.() ?? true)) return el;
+  }
+  return null;
 }
 
 /** The focused element, looking inside open shadow roots. */
