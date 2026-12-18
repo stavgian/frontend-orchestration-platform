@@ -17,6 +17,12 @@
           "pattern": "mfe-communication@{version}"
         }
       },
+      "modal-dock": {
+        "projects": ["modal-dock"],
+        "releaseTag": {
+          "pattern": "modal-dock@{version}"
+        }
+      },
       "portal": {
         "projects": ["portal"],
         "releaseTag": {
