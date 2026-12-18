@@ -213,3 +213,40 @@ test('two windows from one app keep its connection until both close', async ({ p
   await expect(page.locator(row.tag)).toContainText('Conflict check');
   expect(errors.filter((e) => /disconnected|modal-dock/.test(e))).toEqual([]);
 });
+
+test('the remaining window still saves after its sibling closes', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const row = APPS[0];
+  await openFrom(page, row);
+  await dialog(page, row).getByRole('button', { name: 'Minimize' }).click();
+  await page.locator(row.tag).getByRole('button', { name: row.button, exact: true }).click();
+  await dialog(page, row).getByRole('button', { name: 'Close' }).click();
+  await barEntry(page, row).click();
+  await row.fill(content(page));
+  await content(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(row.toast).first()).toBeVisible();
+  expect(errors.filter((e) => /disconnected|modal-dock/.test(e))).toEqual([]);
+});
+
+test('an app that listens reacts once, after its page was left and opened again', async ({ page }) => {
+  const row = APPS[1]; // Documents; Compliance reacts
+  await page.goto(`/${CASE}`);
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('link', { name: /^All / }).click();
+    await page.getByRole('link', { name: `Open case ${CASE}` }).click();
+  }
+  await page.locator(row.tag).getByRole('button', { name: row.button, exact: true }).click();
+  await row.fill(content(page));
+  await content(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator(row.reaction.tag).getByText(row.reaction.text)).toHaveCount(1);
+});
+
+test('Compliance does not save notes that are only spaces', async ({ page }) => {
+  const row = APPS[0];
+  await openFrom(page, row);
+  await content(page).getByLabel('Notes').fill('   ');
+  await content(page).getByRole('button', { name: 'Save' }).click();
+  await expect(dialog(page, row)).toBeVisible();
+});

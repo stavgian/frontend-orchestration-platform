@@ -53,8 +53,8 @@ export const logCall = (contextId, summary) =>
 
 /** The window lives in the portal's <modal-dock>, as its own element, so it outlives this app's page. */
 export function openLogCall(contextId) {
-  holdBus();
   const win = open({ title: `Log client call ${contextId}`, owner: 'svelte-mfe' });
+  holdBus(); // after open(): if there is no dock, open() throws and nothing is held
   const form = document.createElement('svelte-mfe-call');
   form.contextId = contextId;
   win.element.append(form);

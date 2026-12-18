@@ -302,7 +302,10 @@ test('sizes CSS does not accept are ignored', async ({ page }) => {
   await page.evaluate(() => {
     const dock = document.querySelector('modal-dock') as any;
     dock.open({ title: 'A', width: 'red', padding: 'nope' }).element.innerHTML = '<p>a</p>';
+    dock.open({ title: 'B', width: 'auto', height: 'max-content' }).element.innerHTML = '<p>b</p>';
   });
+  expect(await dialog(page, 'B').evaluate((el: HTMLElement) => el.offsetWidth)).toBe(720);
+  await bar(page).getByRole('button', { name: 'A', exact: true }).click();
   expect(await dialog(page, 'A').evaluate((el: HTMLElement) => el.offsetWidth)).toBe(720);
   await expect(content(page)).toHaveCSS('padding-top', '20px');
 });
@@ -327,6 +330,38 @@ test('the host replaces icons; the rest keep the defaults', async ({ page }) => 
   expect(icons).toEqual(['Minimize:default', 'Close:custom-close', 'Close A:custom-close']);
 });
 
+test('Esc while composing text (IME) does not minimize', async ({ page }) => {
+  await openWindow(page, 'A', '<label>Name <input></label>');
+  await content(page).getByLabel('Name').evaluate((input) =>
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, composed: true }))
+  );
+  await expect(dialog(page, 'A')).toBeVisible();
+});
+
+test('a cancelled minimize animation raises no unhandled error', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openWindow(page, 'A', '<p>a</p>');
+  await page.evaluate(() => {
+    const dock = document.querySelector('modal-dock')!;
+    (window as any).wins.A.minimize();
+    dock.shadowRoot!.querySelector('.ghost')?.getAnimations().forEach((a) => a.cancel());
+  });
+  await page.waitForTimeout(300);
+  expect(errors).toEqual([]);
+});
+
+test('closing an entry from the bar moves focus to the next entry', async ({ page }) => {
+  await page.getByRole('button', { name: 'How it works' }).focus(); // A's opener
+  await openWindow(page, 'A', '<p>a</p>');
+  await openWindow(page, 'B', '<p>b</p>');
+  await dialog(page, 'B').getByRole('button', { name: 'Minimize' }).click();
+  await bar(page).getByRole('button', { name: 'Close A' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(bar(page).getByRole('button', { name: 'B', exact: true })).toBeFocused();
+});
+
 test.describe('blocking', () => {
   const insideDock = (page: Page) =>
     page.evaluate(() => {
@@ -345,14 +380,21 @@ test.describe('blocking', () => {
     await openWindow(page, 'A', '<p>a</p>');
     await expect(dialog(page, 'A')).toHaveAttribute('aria-modal', 'true');
     const box = (await target.boundingBox())!;
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // The point is outside the window: only the backdrop is in the way.
+    const frame = (await dialog(page, 'A').boundingBox())!;
+    expect(x < frame.x || x > frame.x + frame.width || y < frame.y || y > frame.y + frame.height).toBe(true);
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [x, y])).toBe('MODAL-DOCK');
+    await page.mouse.click(x, y);
     expect(await page.evaluate(() => (window as any).pageClicked ?? false)).toBe(false);
   });
 
   test('clicking the backdrop does nothing', async ({ page }) => {
     await openWindow(page, 'A', '<label>Name <input></label>');
     await content(page).getByLabel('Name').focus();
+    await page.evaluate(() => document.addEventListener('click', () => ((window as any).documentClicks = ((window as any).documentClicks ?? 0) + 1)));
     await page.mouse.click(4, 4);
+    expect(await page.evaluate(() => (window as any).documentClicks ?? 0)).toBe(0);
     await expect(dialog(page, 'A')).toBeVisible();
     await expect(content(page).getByLabel('Name')).toBeFocused();
   });
@@ -362,9 +404,10 @@ test.describe('blocking', () => {
     await openWindow(page, 'B', '<p>b</p>');
     await bar(page).getByRole('button', { name: 'A', exact: true }).click();
     await expect(dialog(page, 'A')).toBeVisible();
+    const hit = () => page.evaluate(() => document.elementFromPoint(4, 4)?.tagName ?? null);
+    expect(await hit()).toBe('MODAL-DOCK');
     await dialog(page, 'A').getByRole('button', { name: 'Minimize' }).click();
-    const hit = await page.evaluate(() => document.elementFromPoint(4, 4)?.closest('modal-dock') ?? null);
-    expect(hit).toBeNull();
+    expect(await hit()).not.toBe('MODAL-DOCK');
   });
 
   test('the page behind does not scroll and a maximized window fills the whole browser', async ({ page }) => {
@@ -390,17 +433,73 @@ test.describe('blocking', () => {
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(120);
   });
 
-  test('Tab and Shift+Tab stay inside the window and the bar', async ({ page }) => {
+  /** The focused element's label, looking into the dock's shadow root and the content's. */
+  const focused = (page: Page) =>
+    page.evaluate(() => {
+      let el: Element | null = document.activeElement;
+      while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+      return el?.getAttribute('aria-label') ?? el?.id ?? el?.tagName ?? null;
+    });
+  const countPageFocus = (page: Page) =>
+    page.evaluate(() => {
+      const dock = document.querySelector('modal-dock')!;
+      (window as any).pageFocus = 0;
+      document.addEventListener('focusin', (e) => {
+        if (e.target !== dock && !dock.contains(e.target as Node)) (window as any).pageFocus++;
+      }, true);
+    });
+
+  test('Tab wraps from the last bar entry to Minimize and back, never touching the page', async ({ page }) => {
     await openWindow(page, 'A', '<p>a</p>');
     await openWindow(page, 'B', '<label>Name <input></label><button>Save</button>');
-    await content(page).getByLabel('Name').focus();
-    for (let i = 0; i < 8; i++) {
-      await page.keyboard.press('Tab');
-      expect(await insideDock(page)).toBe(true);
-    }
-    for (let i = 0; i < 8; i++) {
-      await page.keyboard.press('Shift+Tab');
-      expect(await insideDock(page)).toBe(true);
-    }
+    await countPageFocus(page);
+    await bar(page).getByRole('button', { name: 'Close A' }).focus();
+    await page.keyboard.press('Tab');
+    expect(await focused(page)).toBe('Minimize');
+    await page.keyboard.press('Shift+Tab');
+    expect(await focused(page)).toBe('Close A');
+    for (let i = 0; i < 8; i++) await page.keyboard.press('Tab');
+    for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+Tab');
+    expect(await page.evaluate(() => (window as any).pageFocus)).toBe(0);
   });
+
+  test('with an empty bar, Tab wraps from the last element inside a shadow root', async ({ page }) => {
+    await openWindow(page, 'A');
+    await page.evaluate(() => {
+      const host = document.createElement('div');
+      host.attachShadow({ mode: 'open' }).innerHTML = '<input id="deep" aria-label="Deep">';
+      (window as any).wins.A.element.append(host);
+    });
+    await countPageFocus(page);
+    await page.evaluate(() => (document.querySelector('modal-dock > [slot="active"] div')!.shadowRoot!.getElementById('deep') as HTMLElement).focus());
+    await page.keyboard.press('Tab');
+    expect(await focused(page)).toBe('Minimize');
+    await page.keyboard.press('Shift+Tab');
+    expect(await focused(page)).toBe('Deep');
+    expect(await page.evaluate(() => (window as any).pageFocus)).toBe(0);
+  });
+
+  test('content that handles Tab itself keeps the key', async ({ page }) => {
+    await openWindow(page, 'A', '<textarea aria-label="Code"></textarea>');
+    await content(page).getByLabel('Code').evaluate((area) =>
+      area.addEventListener('keydown', (e) => {
+        if ((e as KeyboardEvent).key === 'Tab') e.preventDefault();
+      })
+    );
+    await content(page).getByLabel('Code').focus();
+    await page.keyboard.press('Tab');
+    await expect(content(page).getByLabel('Code')).toBeFocused();
+  });
+
+  test('focus moved to the page by a click goes back where it was in the window', async ({ page }) => {
+    await openWindow(page, 'A', '<label>Name <input></label><button>Save</button>');
+    await content(page).getByLabel('Name').focus();
+    await page.keyboard.press('Shift+Tab'); // an old Shift+Tab must not decide where a later click lands
+    await content(page).getByLabel('Name').click();
+    // A toast above the backdrop, or any script, takes focus without a Tab key.
+    await page.getByRole('button', { name: 'How it works' }).evaluate((el: HTMLElement) => el.focus());
+    await expect(content(page).getByLabel('Name')).toBeFocused();
+  });
+
+
 });

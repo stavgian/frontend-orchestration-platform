@@ -127,8 +127,8 @@ const REVIEW_STYLES = `
 // A review window lives in the portal's <modal-dock>, not in this element's shadow root,
 // so it stays open after the portal unloads this app's page.
 function openReview(contextId) {
-  holdBus();
   const win = open({ title: `Review ${contextId}`, owner: "js-mfe" });
+  holdBus(); // after open(): if there is no dock, open() throws and nothing is held
   win.onClose(releaseBus);
   let dirty = false;
 
@@ -147,6 +147,8 @@ function openReview(contextId) {
   for (const [value, text] of [["pass", "Passed"], ["review", "Needs review"]]) result.append(new Option(text, value));
   const notes = document.createElement("textarea");
   notes.required = true;
+  // A textarea has no `pattern`: reject notes that are only spaces.
+  notes.addEventListener("input", () => notes.setCustomValidity(notes.value.trim() ? "" : "Write the notes first."));
   const save = document.createElement("button");
   save.textContent = "Save";
   form.append(field("Result", result), field("Notes", notes), save);

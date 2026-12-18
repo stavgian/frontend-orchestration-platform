@@ -11,7 +11,7 @@
 
   const edit = (event) => {
     summary = event.target.value;
-    // A plain input has a pattern, but say it in words.
+    // Reject a summary that is only spaces, with a message in words (a pattern would show a generic one).
     event.target.setCustomValidity(summary.trim() ? '' : 'Write what was discussed first.');
     host.dirty = true;
   };

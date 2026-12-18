@@ -246,8 +246,8 @@ class AdviceWindowComponent {
 function openAdvice(contextId: string): void {
   if (!appRef) return;
   const app = appRef;
-  holdBus();
   const win = open({ title: `Draft advice ${contextId}`, owner: 'angular-mfe' });
+  holdBus(); // after open(): if there is no dock, open() throws and nothing is held
   const host = document.createElement('div');
   win.element.append(host);
   const ref = createComponent(AdviceWindowComponent, { environmentInjector: app.injector, hostElement: host });
@@ -256,8 +256,11 @@ function openAdvice(contextId: string): void {
   ref.changeDetectorRef.detectChanges();
   win.onBeforeClose(() => !ref.instance.dirty || confirm('Discard your changes?'));
   win.onClose(() => {
-    ref.destroy();
-    releaseBus();
+    try {
+      ref.destroy();
+    } finally {
+      releaseBus(); // even if unmounting throws
+    }
   });
 }
 

@@ -70,7 +70,7 @@ Sizes CSS doesn't accept are ignored. A window can change only its sizes and spa
 | `minimize()`, `restore()` | Restoring a window minimizes the expanded one. |
 | `setMaximized(on)` | Fills the viewport above the bar, or returns to the normal size. |
 | `close()` | Runs the before-close handlers. Resolves `false` if one kept the window open. |
-| `onBeforeClose(fn)` | Return or resolve `false` to keep the window open. A handler that throws also keeps it open. Returns an unsubscribe function. |
+| `onBeforeClose(fn)` | Return or resolve `false` to keep the window open. Only `false` does: any other value, `undefined` included, lets it close. A handler that throws also keeps it open. Returns an unsubscribe function. |
 | `onClose(fn)` | Runs before `element` is removed. Unmount your content here. Returns an unsubscribe function. |
 
 The user has the same controls: minimize, maximize and close in the window header, Esc to minimize, and restore or close from the bar. Opening and minimizing animate briefly, except for users who ask for reduced motion.
@@ -196,6 +196,9 @@ Parts: `backdrop`, `frame`, `header`, `badge`, `title`, `owner`, `button`, `bar`
 - No dragging, resizing or windows on top of windows.
 - Windows don't survive a page reload. The content belongs to the code that rendered it.
 - Window titles and owners are shown as text. Window content is yours: escape what you render.
+- Only the window's own scroll position is kept while it is minimized. Scroll areas nested in your content, and content that measures itself (charts), can reset, because hidden content has no size.
+- Blocking covers clicks, Tab and scrolling, not everything. The page's own keyboard shortcuts still run, and a screen reader's browse mode can still reach the page (it is not made `inert`). Fixed elements anchored to the right edge move by the scrollbar's width while the page is locked; a page that sets `scrollbar-gutter: stable` gets that padding twice. Older iOS Safari can still scroll the page by touch.
+- Tab wrapping finds the last stop with a simple rule: links, buttons, form fields and `[tabindex]`, including in open shadow roots. Content that ends in an `iframe`, `[contenteditable]`, media controls or a closed shadow root wraps one stop early.
 
 ## License
 

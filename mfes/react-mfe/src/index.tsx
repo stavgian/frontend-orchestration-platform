@@ -176,8 +176,8 @@ const NewDocumentForm: React.FC<{ contextId: string; onDirty: (dirty: boolean) =
 
 /** The window lives in the portal's <modal-dock>, as its own React root, so it outlives this app's page. */
 function openNewDocument(contextId: string): void {
-  holdBus();
   const win = open({ title: `New document ${contextId}`, owner: 'react-mfe' });
+  holdBus(); // after open(): if there is no dock, open() throws and nothing is held
   const host = document.createElement('div');
   const mountPoint = document.createElement('div');
   host.attachShadow({ mode: 'open' }).appendChild(mountPoint);
@@ -187,8 +187,11 @@ function openNewDocument(contextId: string): void {
   root.render(<NewDocumentForm contextId={contextId} onDirty={(d) => (dirty = d)} />);
   win.onBeforeClose(() => !dirty || confirm('Discard your changes?'));
   win.onClose(() => {
-    root.unmount();
-    releaseBus();
+    try {
+      root.unmount();
+    } finally {
+      releaseBus(); // even if unmounting throws
+    }
   });
 }
 

@@ -151,8 +151,8 @@ class LitMfeReassess extends LitElement {
 
 /** The window lives in the portal's <modal-dock>, as its own element, so it outlives this app's page. */
 function openReassess(contextId) {
-  holdBus();
   const win = open({ title: `Reassess ${contextId}`, owner: 'lit-mfe' });
+  holdBus(); // after open(): if there is no dock, open() throws and nothing is held
   render(html`<lit-mfe-reassess .contextId=${contextId}></lit-mfe-reassess>`, win.element);
   const form = win.element.querySelector('lit-mfe-reassess');
   win.onBeforeClose(() => !form.dirty || confirm('Discard your changes?'));

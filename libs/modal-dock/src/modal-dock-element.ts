@@ -109,7 +109,7 @@ const STYLES = `
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// Static markup only: nothing from callers ever goes through innerHTML.
+// Static markup. The only other markup that goes through innerHTML is the host's own `icons`.
 const stroke = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
 const DEFAULT_ICONS = {
   minimize: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" ${stroke}/></svg>`,
@@ -175,7 +175,10 @@ export class ModalDockElement extends HTMLElement {
   private readonly sizes = new Map<string, { width?: string; height?: string }>();
   private expandedId?: string;
   private opening = false;
-  private shiftTab = false;
+  /** The direction of a Tab key that is down right now, if any. */
+  private tabbing?: 'forward' | 'back';
+  /** Where focus last was inside the dock, to send it back after a click on the page takes it. */
+  private lastInside?: HTMLElement;
   /** The page's own overflow and padding while blocking has locked its scroll. */
   private pageLock?: { overflow: string; paddingRight: string };
 
@@ -229,7 +232,7 @@ export class ModalDockElement extends HTMLElement {
     this.frame.append(header, slot);
     // Esc anywhere in the window, content included (its events reach us through the slot).
     this.frame.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && this.expandedId) {
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && this.expandedId) {
         event.preventDefault();
         this.manager.minimize(this.expandedId);
       }
@@ -246,18 +249,28 @@ export class ModalDockElement extends HTMLElement {
     this.backdrop.className = 'backdrop';
     this.backdrop.part.add('backdrop');
     this.backdrop.hidden = true;
-    this.backdrop.addEventListener('mousedown', (event) => event.preventDefault()); // keep focus where it was
+    // Swallow the click entirely: no focus change, and page "click outside" handlers never hear of it.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      this.backdrop.addEventListener(type, (event) => {
+        event.stopPropagation();
+        if (type === 'mousedown') event.preventDefault();
+      });
+    }
 
     root.append(style, this.backdrop, this.frame, this.bar);
   }
 
   connectedCallback(): void {
-    document.addEventListener('keydown', this.trackTab, true);
+    // Bubble phase, so content that handles Tab itself (an editor, an autocomplete) gets it first.
+    document.addEventListener('keydown', this.trackTab);
+    document.addEventListener('keyup', this.endTab, true);
     document.addEventListener('focusin', this.keepFocus, true);
+    this.update(false); // re-lock the page if the dock is put back while blocking
   }
 
   disconnectedCallback(): void {
-    document.removeEventListener('keydown', this.trackTab, true);
+    document.removeEventListener('keydown', this.trackTab);
+    document.removeEventListener('keyup', this.endTab, true);
     document.removeEventListener('focusin', this.keepFocus, true);
     this.lockPage(false);
   }
@@ -298,8 +311,8 @@ export class ModalDockElement extends HTMLElement {
 
   /** While blocking, Tab past either end wraps around instead of leaving for the page or the browser. */
   private readonly trackTab = (event: KeyboardEvent) => {
-    if (event.key !== 'Tab') return;
-    this.shiftTab = event.shiftKey;
+    if (event.key !== 'Tab' || event.defaultPrevented) return;
+    this.tabbing = event.shiftKey ? 'back' : 'forward';
     if (!this.blocking) return;
     const [first, last] = this.tabEdges();
     const focused = deepActiveElement();
@@ -310,13 +323,38 @@ export class ModalDockElement extends HTMLElement {
     }
   };
 
-  /** While blocking, focus that lands on the page goes back to the window or the bar. */
+  private readonly endTab = () => {
+    this.tabbing = undefined;
+  };
+
+  /**
+   * While blocking, focus that lands on the page goes back: to the far end when Tab moved it,
+   * otherwise (a click on something above the backdrop, a script) to where it was in the dock.
+   */
   private readonly keepFocus = (event: FocusEvent) => {
     const target = event.target as Node;
-    if (!this.blocking || target === this || this.contains(target)) return;
+    if (target === this || this.contains(target)) {
+      this.lastInside = event.composedPath()[0] as HTMLElement;
+      return;
+    }
+    if (!this.blocking) return;
     const [first, last] = this.tabEdges();
-    (this.shiftTab ? last : first)?.focus();
+    const previous = this.lastInside?.isConnected && this.isInExpandedOrBar(this.lastInside) ? this.lastInside : undefined;
+    const to = this.tabbing === 'back' ? last : this.tabbing === 'forward' ? first : (previous ?? first);
+    to?.focus();
   };
+
+  /** Whether `el` is in the expanded window or the bar, looking out through shadow roots. */
+  private isInExpandedOrBar(el: HTMLElement): boolean {
+    if (this.frame.contains(el) || this.bar.contains(el)) return true;
+    const content = this.containers.get(this.expandedId!);
+    for (let node: Node | null = el; node; ) {
+      if (content?.contains(node)) return true;
+      const root = node.getRootNode();
+      node = root instanceof ShadowRoot ? root.host : null;
+    }
+    return false;
+  }
 
   /**
    * How to show a window's `owner`: the host maps an owner id to a name, initials and
@@ -369,7 +407,7 @@ export class ModalDockElement extends HTMLElement {
     const container = document.createElement('div');
     container.dataset['modalDockWindow'] = id;
     setVar(container, '--_padding', cssValue('padding', options.padding));
-    this.sizes.set(id, { width: cssValue('width', options.width), height: cssValue('height', options.height) });
+    this.sizes.set(id, { width: cssLength('width', options.width), height: cssLength('height', options.height) });
     container.addEventListener(CLOSE_REQUEST_EVENT, (event) => {
       event.stopPropagation();
       void this.manager.close(id);
@@ -409,7 +447,10 @@ export class ModalDockElement extends HTMLElement {
     const focusWasInPrevious = previous !== undefined && this.focusIsIn(previous);
     const focusWasInBar = this.root.activeElement !== null && this.bar.contains(this.root.activeElement);
     const focusedBarButton = focusWasInBar ? this.root.activeElement : null;
-    const focusedBarId = (focusedBarButton?.closest('.item') as HTMLElement | null)?.dataset['id'];
+    const focusedItem = focusedBarButton?.closest('.item') as HTMLElement | null | undefined;
+    const focusedBarId = focusedItem?.dataset['id'];
+    const focusedBarIndex = focusedItem ? Array.from(this.bar.children).indexOf(focusedItem) : -1;
+    let closedFromBar = false;
     const focusWasNowhere = document.activeElement === null || document.activeElement === document.body;
 
     // Remember where the outgoing window was scrolled; hidden content can lose it.
@@ -423,7 +464,8 @@ export class ModalDockElement extends HTMLElement {
     for (const [id, container] of this.containers) {
       if (windows.some((w) => w.id === id)) continue;
       // Only take focus back if the user's focus was in the dock (or nowhere), never from the page.
-      if ((id === previous && focusWasInPrevious) || focusedBarId === id || focusWasNowhere) closedFocus = this.returnFocus.get(id);
+      if (focusedBarId === id) closedFromBar = true;
+      else if ((id === previous && focusWasInPrevious) || focusWasNowhere) closedFocus = this.returnFocus.get(id);
       container.remove();
       for (const map of [this.containers, this.handles, this.returnFocus, this.scrollTops, this.sizes]) map.delete(id);
     }
@@ -485,6 +527,11 @@ export class ModalDockElement extends HTMLElement {
       });
     } else if (previous && focusWasInPrevious && windows.some((w) => w.id === previous)) {
       this.barButton(previous)?.focus();
+    } else if (closedFromBar) {
+      // Closed from its bar entry: stay in the bar, on the entry that took its place.
+      const entries = this.bar.querySelectorAll<HTMLElement>('.restore');
+      if (entries.length) entries[Math.min(focusedBarIndex, entries.length - 1)].focus();
+      else (this.returnFocus.get(focusedBarId!) as HTMLElement | undefined)?.focus?.();
     } else if (closedFocus !== undefined || (focusWasInBar && !this.bar.contains(this.root.activeElement))) {
       if (closedFocus instanceof HTMLElement && closedFocus.isConnected && closedFocus !== document.body && (closedFocus.checkVisibility?.() ?? true)) closedFocus.focus();
       else this.bar.querySelector<HTMLElement>('.restore')?.focus();
@@ -511,7 +558,7 @@ export class ModalDockElement extends HTMLElement {
         ],
         { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }
       )
-      .finished.finally(() => ghost.remove());
+      .finished.then(() => ghost.remove(), () => ghost.remove()); // cancelled is fine too
   }
 
   private resolveOwner(owner: string | undefined): ResolvedOwner | undefined {
@@ -577,6 +624,11 @@ function setOwnerColor(el: HTMLElement, color: string | undefined): void {
 function setVar(el: HTMLElement, name: string, value: string | undefined): void {
   if (value) el.style.setProperty(name, value);
   else el.style.removeProperty(name);
+}
+
+/** A width or height that also works inside `min()`: keywords like `auto` would break the frame's size. */
+function cssLength(property: 'width' | 'height', value: unknown): string | undefined {
+  return cssValue(property, value) && CSS.supports(property, `min(${value}, 1px)`) ? (value as string) : undefined;
 }
 
 /** `value` if CSS accepts it for `property`, else undefined. */

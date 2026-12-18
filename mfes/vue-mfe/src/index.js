@@ -147,8 +147,8 @@ const LogTimeForm = {
 
 /** The window lives in the portal's <modal-dock>, as its own Vue app, so it outlives this app's page. */
 function openLogTime(contextId) {
-  holdBus();
   const win = open({ title: `Log time ${contextId}`, owner: "vue-mfe" });
+  holdBus(); // after open(): if there is no dock, open() throws and nothing is held
   const host = document.createElement("div");
   const root = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
@@ -161,8 +161,11 @@ function openLogTime(contextId) {
   app.mount(mountPoint);
   win.onBeforeClose(() => !dirty || confirm("Discard your changes?"));
   win.onClose(() => {
-    app.unmount();
-    releaseBus();
+    try {
+      app.unmount();
+    } finally {
+      releaseBus(); // even if unmounting throws
+    }
   });
 }
 
