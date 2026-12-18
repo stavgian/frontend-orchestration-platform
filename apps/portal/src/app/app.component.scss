@@ -18,6 +18,20 @@
   min-width: 0;
 }
 
+/* Keep the end of the page clear of the bar of minimized windows. */
+:host:has(modal-dock[bar-visible]) .main {
+  padding-bottom: var(--modal-dock-bar-height, 44px);
+}
+
+modal-dock {
+  /* Below the toasts (50), above the corner help button and log panel. */
+  --modal-dock-z-index: 45;
+  --modal-dock-accent: var(--bavaria);
+  --modal-dock-fg: var(--text);
+  --modal-dock-bg: var(--background);
+  --modal-dock-border: var(--border);
+}
+
 
 .page {
   max-width: 1440px;

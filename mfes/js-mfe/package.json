@@ -8,7 +8,8 @@
     "serve": "node build.mjs && node ../../scripts/serve-mfe.mjs 4303"
   },
   "dependencies": {
-    "@stavgian/mfe-communication": "^2.0.0"
+    "@stavgian/mfe-communication": "^2.0.0",
+    "@stavgian/modal-dock": "^0.1.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
