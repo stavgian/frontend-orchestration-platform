@@ -1,6 +1,6 @@
 {
   "name": "@stavgian/modal-dock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Floating windows with a minimize dock, for any app or micro-frontend on one page. No dependencies.",
   "keywords": [
     "microfrontends",
