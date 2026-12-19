@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 (2026-12-19)
+
+README only, no code changes.
+
+- Blocking mode: focus that a click or script moves to the page goes back to the window, and content that handles Tab itself keeps the key.
+- The bar-height example uses `var(--modal-dock-bar-height, 44px)`.
+
 ## 0.1.0 (2026-12-18)
 
 First release: `<modal-dock>`, floating windows with a minimize bar for any app or micro-frontend on one page.

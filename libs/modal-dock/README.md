@@ -35,7 +35,7 @@ By default windows float: the page behind an expanded window stays usable. Add `
 <modal-dock blocking></modal-dock>
 ```
 
-While a window is expanded, a backdrop dims the page and swallows clicks on it. Clicking the backdrop does nothing, so a stray click never hides half-filled work. Tab and Shift+Tab cycle through the window and the bar only, and the window is announced as modal (`aria-modal="true"`). The bar stays usable, so the user can still switch windows. Esc minimizes the window, and once every window is minimized the page works normally again. The page behind stops scrolling too: the dock sets `overflow: hidden` on `<html>` and pads it by the scrollbar's width so nothing shifts, then restores both. The attribute can be toggled at any time.
+While a window is expanded, a backdrop dims the page and swallows clicks on it. Clicking the backdrop does nothing, so a stray click never hides half-filled work. Tab and Shift+Tab cycle through the window and the bar only. If a click or a script moves focus to the page, the dock sends it back to where it was in the window, or to the window's first button. Content that handles Tab itself, such as a code editor, keeps the key: the dock skips a Tab press the content has already called `preventDefault()` on. The window is announced as modal (`aria-modal="true"`). The bar stays usable, so the user can still switch windows. Esc minimizes the window, and once every window is minimized the page works normally again. The page behind stops scrolling too: the dock sets `overflow: hidden` on `<html>` and pads it by the scrollbar's width so nothing shifts, then restores both. The attribute can be toggled at any time.
 
 ## Opening a window
 
@@ -157,8 +157,10 @@ dock.addEventListener('change', () => console.log(dock.windows.map((w) => `${w.t
 `change` fires after every open, close, minimize, restore, maximize and rename. While any window is minimized the element has the `bar-visible` attribute, so the host can keep the end of its page clear of the bar:
 
 ```css
-body:has(modal-dock[bar-visible]) { padding-bottom: 44px; }
+body:has(modal-dock[bar-visible]) { padding-bottom: var(--modal-dock-bar-height, 44px); }
 ```
+
+The body only sees `--modal-dock-bar-height` if you set it on `:root`; otherwise the 44px fallback, the bar's default height, applies.
 
 ## Styling
 
